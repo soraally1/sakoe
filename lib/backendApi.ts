@@ -8,6 +8,7 @@ const API_BASE =
 
 export interface BackendUser {
   id: string;
+  sakoe_number?: string;
   username: string;
   email: string;
   role: string;

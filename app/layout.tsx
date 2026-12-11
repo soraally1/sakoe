@@ -23,9 +23,9 @@ export const metadata: Metadata = {
   title: "Sakoe — Dompet Digital",
   description: "Kelola dan gunakan uang Sakoe kamu dengan baik.",
   icons: {
-    icon: "/sakoelogo.svg",
-    shortcut: "/sakoelogo.svg",
-    apple: "/sakoelogo.svg",
+    icon: [{ url: "/sakoe-icon.png?v=2", type: "image/png" }],
+    shortcut: "/sakoe-icon.png?v=2",
+    apple: "/sakoe-icon.png?v=2",
   },
 };
 

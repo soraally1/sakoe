@@ -39,7 +39,8 @@ function getUsernameServerSnapshot() {
 }
 
 function getUserIdSnapshot() {
-  return getSessionUser()?.id?.trim() || "";
+  const user = getSessionUser();
+  return user?.sakoe_number?.trim() || user?.id?.trim() || "";
 }
 
 function getUserIdServerSnapshot() {

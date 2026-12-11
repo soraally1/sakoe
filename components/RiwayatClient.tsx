@@ -26,7 +26,8 @@ function getUsernameServerSnapshot() {
 }
 
 function getUserIdSnapshot() {
-  return getStoredUser()?.id || "";
+  const user = getStoredUser();
+  return user?.sakoe_number || user?.id || "";
 }
 
 function getUserIdServerSnapshot() {

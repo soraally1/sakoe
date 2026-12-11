@@ -5,6 +5,7 @@ export type Role = "USER" | "MERCHANT" | "ADMIN";
 
 export interface SessionUser {
   id: string;
+  sakoe_number?: string;
   username: string;
   email: string;
   role: Role;
