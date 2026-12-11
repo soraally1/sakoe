@@ -38,6 +38,23 @@ function getUsernameServerSnapshot() {
   return "";
 }
 
+function getUserIdSnapshot() {
+  return getSessionUser()?.id?.trim() || "";
+}
+
+function getUserIdServerSnapshot() {
+  return "";
+}
+
+function getIsMerchantSnapshot() {
+  const user = getSessionUser();
+  return Boolean(user?.is_merchant || user?.role === "MERCHANT");
+}
+
+function getIsMerchantServerSnapshot() {
+  return false;
+}
+
 export function DashboardClient() {
   const router = useRouter();
   const token = useSyncExternalStore(
@@ -50,9 +67,31 @@ export function DashboardClient() {
     getUsernameSnapshot,
     getUsernameServerSnapshot
   );
+  const userId = useSyncExternalStore(
+    subscribeAuth,
+    getUserIdSnapshot,
+    getUserIdServerSnapshot
+  );
+  const isMerchant = useSyncExternalStore(
+    subscribeAuth,
+    getIsMerchantSnapshot,
+    getIsMerchantServerSnapshot
+  );
   const { balance } = usePaymentState();
   const [adminOpen, setAdminOpen] = useState(false);
+  const [copiedId, setCopiedId] = useState(false);
   const dialogRef = useRef<HTMLDialogElement>(null);
+
+  const handleCopyId = async () => {
+    if (!userId) return;
+    try {
+      await navigator.clipboard.writeText(userId);
+      setCopiedId(true);
+      setTimeout(() => setCopiedId(false), 1800);
+    } catch {
+      // Ignore clipboard errors on unsupported contexts
+    }
+  };
 
   useEffect(() => {
     if (!token) {
@@ -78,26 +117,52 @@ export function DashboardClient() {
     <>
       <header className="flex items-center justify-between px-6 sm:px-7 pt-6 pb-2">
         <SakoeLogo size="sm" />
-        <Link
-          href="/login"
-          aria-label="Halaman Login"
-          title="Masuk / Ganti Akun"
-          className="flex h-9 w-9 items-center justify-center rounded-full text-[#0B43E6] transition hover:bg-[#EEF3FF] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#0B43E6]"
-        >
-          <svg
-            viewBox="0 0 24 24"
-            className="h-5 w-5"
-            fill="none"
-            stroke="currentColor"
-            strokeWidth="2"
-            strokeLinecap="round"
-            strokeLinejoin="round"
-            aria-hidden="true"
+        <div className="flex items-center gap-1.5">
+          {isMerchant && (
+            <Link
+              href="/bayar/qr/buat"
+              aria-label="Buat QR Pembayaran"
+              title="Buat QR Pembayaran"
+              className="flex h-9 w-9 items-center justify-center rounded-full text-[#0B43E6] transition hover:bg-[#EEF3FF] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#0B43E6]"
+            >
+              <svg
+                viewBox="0 0 24 24"
+                className="h-5 w-5"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="2"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                aria-hidden="true"
+              >
+                <rect x="3" y="3" width="7" height="7" rx="1" />
+                <rect x="14" y="3" width="7" height="7" rx="1" />
+                <rect x="3" y="14" width="7" height="7" rx="1" />
+                <path d="M14 14h3v3h-3zM18 18h3v3h-3zM14 20h1M20 14h1" />
+              </svg>
+            </Link>
+          )}
+          <Link
+            href="/login"
+            aria-label="Halaman Login"
+            title="Masuk / Ganti Akun"
+            className="flex h-9 w-9 items-center justify-center rounded-full text-[#0B43E6] transition hover:bg-[#EEF3FF] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#0B43E6]"
           >
-            <circle cx="12" cy="8" r="4" />
-            <path d="M5 20a7 7 0 0 1 14 0" />
-          </svg>
-        </Link>
+            <svg
+              viewBox="0 0 24 24"
+              className="h-5 w-5"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="2"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              aria-hidden="true"
+            >
+              <circle cx="12" cy="8" r="4" />
+              <path d="M5 20a7 7 0 0 1 14 0" />
+            </svg>
+          </Link>
+        </div>
       </header>
 
       <main className="flex-1 flex flex-col">
@@ -109,6 +174,19 @@ export function DashboardClient() {
           <p className="mt-0.5 text-[13px] font-semibold text-[#0B43E6]">
             Gunakan uang Sakoe kamu dengan baik!
           </p>
+          {userId && (
+            <button
+              type="button"
+              onClick={handleCopyId}
+              title="Salin ID User"
+              className="mt-1.5 inline-flex items-center gap-1.5 rounded-full bg-[#EEF3FF] px-2.5 py-0.5 text-[11px] font-semibold text-[#0B43E6] transition hover:bg-[#DCE7FF] cursor-pointer"
+            >
+              <span className="truncate max-w-[230px]">ID: {userId}</span>
+              <span className="text-[10px] font-bold">
+                {copiedId ? "✓ Disalin" : "Salin"}
+              </span>
+            </button>
+          )}
         </section>
 
         <section className="flex flex-col gap-6 px-6 sm:px-7">

@@ -22,6 +22,11 @@ const plusJakartaSans = localFont({
 export const metadata: Metadata = {
   title: "Sakoe — Dompet Digital",
   description: "Kelola dan gunakan uang Sakoe kamu dengan baik.",
+  icons: {
+    icon: "/sakoelogo.svg",
+    shortcut: "/sakoelogo.svg",
+    apple: "/sakoelogo.svg",
+  },
 };
 
 export default function RootLayout({ children }: LayoutProps<"/">) {
