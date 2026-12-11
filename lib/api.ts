@@ -1,3 +1,6 @@
+import { getToken } from "@/lib/auth";
+import { ApiError, apiFetch } from "@/lib/http";
+
 export interface User {
   id: string;
   username: string;
@@ -27,13 +30,6 @@ const DAY = 24 * HOUR;
 const ago = (ms: number) => new Date(Date.now() - ms).toISOString();
 const delay = (ms = 400) => new Promise((r) => setTimeout(r, ms));
 
-const MOCK_USERS: User[] = [
-  { id: "230124021", username: "Penerima", balance: 250000 },
-  { id: "2301974021", username: "Pengguna", balance: 17000 },
-  { id: "2301974022", username: "Teman1", balance: 50000 },
-  { id: "2301974023", username: "Teman2", balance: 35000 },
-];
-
 const MOCK_TRANSACTIONS: Record<string, Transaction[]> = {
   "2301974021": [
     { id: "t1", label: "Pembayaran", receiverId: "3022914341", amount: 12000, createdAt: ago(2 * HOUR) },
@@ -42,7 +38,6 @@ const MOCK_TRANSACTIONS: Record<string, Transaction[]> = {
   ],
 };
 
-// Terbaru di atas. Data awal supaya filter dan pagination bisa dicoba.
 const MOCK_TOPUPS: TopUp[] = [
   { id: "p1", userId: "2301974021", username: "Pengguna", amount: 17000, createdAt: ago(1 * HOUR) },
   { id: "p2", userId: "2301974022", username: "Teman1", amount: 50000, createdAt: ago(5 * HOUR) },
@@ -56,12 +51,39 @@ const MOCK_TOPUPS: TopUp[] = [
 const PAGE_SIZE = 5;
 
 const jakartaDate = (iso: string) =>
-  new Date(iso).toLocaleDateString("sv-SE", { timeZone: "Asia/Jakarta" }); // YYYY-MM-DD
+  new Date(iso).toLocaleDateString("sv-SE", { timeZone: "Asia/Jakarta" });
 
-// Nanti ganti isi semua fungsi di bawah dengan fetch ke backend.
+function fileToDataUrl(file: File): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(String(reader.result ?? ""));
+    reader.onerror = () => reject(new Error("Gagal membaca file bukti pembayaran."));
+    reader.readAsDataURL(file);
+  });
+}
+
 export async function searchUserById(id: string): Promise<User | null> {
-  await delay();
-  return MOCK_USERS.find((u) => u.id === id) ?? null;
+  const token = getToken();
+  try {
+    const data = await apiFetch<{
+      id: string;
+      username: string;
+      balance: number;
+    }>(`/api/admin/users/${encodeURIComponent(id)}`, {
+      method: "GET",
+      token,
+    });
+    return {
+      id: data.id,
+      username: data.username,
+      balance: data.balance,
+    };
+  } catch (err) {
+    if (err instanceof ApiError && err.status === 404) {
+      return null;
+    }
+    throw err;
+  }
 }
 
 export interface TopUpInput {
@@ -76,22 +98,26 @@ export interface TopUpResult {
 }
 
 export async function topUpUser(input: TopUpInput): Promise<TopUpResult> {
-  await delay(800);
-  const user = MOCK_USERS.find((u) => u.id === input.userId);
-  if (!user) throw new Error("Pengguna tidak ditemukan.");
+  const token = getToken();
+  const proofUrl = await fileToDataUrl(input.proof);
 
-  const balanceBefore = user.balance;
-  user.balance += input.amount;
-
-  MOCK_TOPUPS.unshift({
-    id: crypto.randomUUID(),
-    userId: user.id,
-    username: user.username,
-    amount: input.amount,
-    createdAt: new Date().toISOString(),
+  const data = await apiFetch<{
+    balance_before: number;
+    balance_after: number;
+  }>(`/api/admin/users/${encodeURIComponent(input.userId)}/topup`, {
+    method: "POST",
+    token,
+    body: {
+      amount: input.amount,
+      payment_method: "TRANSFER",
+      proof_url: proofUrl,
+    },
   });
 
-  return { balanceBefore, balanceAfter: user.balance };
+  return {
+    balanceBefore: data.balance_before,
+    balanceAfter: data.balance_after,
+  };
 }
 
 export async function getUserTransactions(userId: string): Promise<Transaction[]> {
@@ -100,9 +126,9 @@ export async function getUserTransactions(userId: string): Promise<Transaction[]
 }
 
 export interface TopUpHistoryParams {
-  date?: string; // "YYYY-MM-DD", kalau diisi menggantikan range
+  date?: string;
   range: TopUpRange;
-  page: number; // mulai dari 0
+  page: number;
 }
 
 export async function getTopUpHistory(

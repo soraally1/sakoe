@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { NotchedInput } from "@/components/NotchedInput";
 import { SakoeLogo } from "@/components/SakoeLogo";
+import { register, saveSession } from "@/lib/auth";
 
 export function RegisterForm() {
   const router = useRouter();
@@ -12,21 +13,34 @@ export function RegisterForm() {
   const [username, setUsername] = useState("");
   const [password, setPassword] = useState("");
   const [passwordConfirm, setPasswordConfirm] = useState("");
+  const [submitting, setSubmitting] = useState(false);
+  const [errorMsg, setErrorMsg] = useState("");
 
   const confirmError =
     passwordConfirm.length > 0 && passwordConfirm !== password
       ? "Konfirmasi password tidak cocok dengan password."
       : "";
 
-  const handleSubmit = (e: React.FormEvent<HTMLFormElement>) => {
+  const handleSubmit = async (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
-    if (!e.currentTarget.checkValidity() || confirmError) return;
+    if (submitting || !e.currentTarget.checkValidity() || confirmError) return;
 
-    window.localStorage.setItem(
-      "sakoe_username",
-      username.trim() || "Username"
-    );
-    router.push("/");
+    setErrorMsg("");
+    setSubmitting(true);
+    try {
+      const session = await register({
+        username: username.trim(),
+        email,
+        password,
+      });
+      saveSession(session);
+      router.push("/");
+    } catch (err) {
+      setErrorMsg(
+        err instanceof Error ? err.message : "Pendaftaran gagal. Coba lagi."
+      );
+      setSubmitting(false);
+    }
   };
 
   return (
@@ -110,11 +124,21 @@ export function RegisterForm() {
             </Link>
           </p>
 
+          {errorMsg && (
+            <p
+              role="alert"
+              className="text-center text-[12px] font-semibold text-[#DC2626]"
+            >
+              {errorMsg}
+            </p>
+          )}
+
           <button
             type="submit"
-            className="mt-2 mx-auto h-[46px] w-[74%] rounded-full bg-[#0B43E6] text-[20px] font-extrabold tracking-tight text-[#FFEB1B] transition hover:bg-[#0834B8] active:scale-[0.98] cursor-pointer"
+            disabled={submitting}
+            className="mt-2 mx-auto h-[46px] w-[74%] rounded-full bg-[#0B43E6] text-[20px] font-extrabold tracking-tight text-[#FFEB1B] transition hover:bg-[#0834B8] active:scale-[0.98] disabled:opacity-60 disabled:cursor-not-allowed cursor-pointer"
           >
-            Register
+            {submitting ? "Memproses..." : "Register"}
           </button>
         </form>
       </div>

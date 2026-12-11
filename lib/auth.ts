@@ -1,0 +1,71 @@
+import { apiFetch } from "@/lib/http";
+
+export type Role = "USER" | "MERCHANT" | "ADMIN";
+
+export interface SessionUser {
+  id: string;
+  username: string;
+  email: string;
+  role: Role;
+  is_merchant: boolean;
+  balance: number;
+}
+
+export interface Session {
+  token: string;
+  user: SessionUser;
+}
+
+const TOKEN_KEY = "sakoe_token";
+const USER_KEY = "sakoe_user";
+
+export function login(email: string, password: string): Promise<Session> {
+  return apiFetch<Session>("/api/auth/login", {
+    method: "POST",
+    body: { email, password },
+  });
+}
+
+export function register(input: {
+  username: string;
+  email: string;
+  password: string;
+}): Promise<Session> {
+  return apiFetch<Session>("/api/auth/register", {
+    method: "POST",
+    body: { ...input, role: "USER", is_merchant: false },
+  });
+}
+
+export function saveSession(session: Session): void {
+  window.localStorage.setItem(TOKEN_KEY, session.token);
+  window.localStorage.setItem(USER_KEY, JSON.stringify(session.user));
+  window.localStorage.setItem("sakoe_username", session.user.username);
+  window.localStorage.setItem(
+    "sakoe_role",
+    session.user.role === "ADMIN" ? "admin" : "user"
+  );
+}
+
+export function getToken(): string | null {
+  if (typeof window === "undefined") return null;
+  return window.localStorage.getItem(TOKEN_KEY);
+}
+
+export function getSessionUser(): SessionUser | null {
+  if (typeof window === "undefined") return null;
+  const raw = window.localStorage.getItem(USER_KEY);
+  if (!raw) return null;
+  try {
+    return JSON.parse(raw) as SessionUser;
+  } catch {
+    return null;
+  }
+}
+
+export function clearSession(): void {
+  window.localStorage.removeItem(TOKEN_KEY);
+  window.localStorage.removeItem(USER_KEY);
+  window.localStorage.removeItem("sakoe_username");
+  window.localStorage.removeItem("sakoe_role");
+}
