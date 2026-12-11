@@ -13,17 +13,19 @@ import { getSessionUser, getToken } from "@/lib/auth";
 import { formatRupiahDot } from "@/lib/format";
 import { usePaymentState } from "@/lib/paymentStore";
 
+const AUTH_LOADING = "__loading__";
+
 function subscribeAuth(callback: () => void) {
   window.addEventListener("storage", callback);
   return () => window.removeEventListener("storage", callback);
 }
 
-function getTokenSnapshot() {
+function getTokenSnapshot(): string | null {
   return getToken();
 }
 
-function getTokenServerSnapshot() {
-  return null;
+function getTokenServerSnapshot(): string | null {
+  return AUTH_LOADING;
 }
 
 function getUsernameSnapshot() {
@@ -95,12 +97,12 @@ export function DashboardClient() {
   };
 
   useEffect(() => {
-    if (!token) {
+    if (token === null) {
       router.replace("/login");
     }
   }, [token, router]);
 
-  if (!token) {
+  if (!token || token === AUTH_LOADING) {
     return null;
   }
 

@@ -4,17 +4,19 @@ import { useRouter } from "next/navigation";
 import { useEffect, useSyncExternalStore } from "react";
 import { getToken } from "@/lib/auth";
 
+const AUTH_LOADING = "__loading__";
+
 function subscribeAuth(callback: () => void) {
   window.addEventListener("storage", callback);
   return () => window.removeEventListener("storage", callback);
 }
 
-function getTokenSnapshot() {
+function getTokenSnapshot(): string | null {
   return getToken();
 }
 
-function getTokenServerSnapshot() {
-  return null;
+function getTokenServerSnapshot(): string | null {
+  return AUTH_LOADING;
 }
 
 export function AuthGuard({ children }: { children: React.ReactNode }) {
@@ -26,12 +28,12 @@ export function AuthGuard({ children }: { children: React.ReactNode }) {
   );
 
   useEffect(() => {
-    if (!token) {
+    if (token === null) {
       router.replace("/login");
     }
   }, [token, router]);
 
-  if (!token) {
+  if (!token || token === AUTH_LOADING) {
     return null;
   }
 
