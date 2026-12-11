@@ -20,6 +20,7 @@ type SearchStatus = "idle" | "loading" | "found" | "notfound" | "error";
 export function AdminDashboardClient() {
   const router = useRouter();
   const [authorized, setAuthorized] = useState(false);
+  const [adminUsername, setAdminUsername] = useState("");
   const [view, setView] = useState<View>("topup");
   const [userId, setUserId] = useState("");
   const [foundUser, setFoundUser] = useState<User | null>(null);
@@ -39,6 +40,7 @@ export function AdminDashboardClient() {
       router.replace("/");
       return;
     }
+    setAdminUsername(user.username);
     setAuthorized(true);
   }, [router]);
 
@@ -107,7 +109,7 @@ export function AdminDashboardClient() {
       <main className="flex-1 flex flex-col px-6 sm:px-7">
         <h1 className="pt-8 pb-6 text-[22px] leading-tight font-medium tracking-tight text-[#0B43E6]">
           Selamat Pagi,{" "}
-          <span className="font-extrabold italic">Admin</span>
+          <span className="font-extrabold italic">{adminUsername}</span>
         </h1>
 
         <div className="grid grid-cols-2 gap-4">

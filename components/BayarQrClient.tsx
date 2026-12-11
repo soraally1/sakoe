@@ -4,6 +4,7 @@ import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { BackButton } from "@/components/BackButton";
 import { searchUserById } from "@/lib/api";
+import { extractQrToken, getAuthToken, resolveQrToken } from "@/lib/qrApi";
 import {
   DEFAULT_RECEIVER,
   saveQrReceiver,
@@ -25,6 +26,27 @@ type BarcodeDetectorCtor = new (options?: {
 async function parseQrReceiver(rawValue: string): Promise<ReceiverInfo> {
   const trimmed = rawValue.trim();
   if (!trimmed) return DEFAULT_RECEIVER;
+
+  const qrToken = extractQrToken(trimmed);
+  if (qrToken) {
+    if (getAuthToken()) {
+      try {
+        const resolved = await resolveQrToken(qrToken);
+        return {
+          id: resolved.owner_id,
+          username: resolved.owner_username || DEFAULT_RECEIVER.username,
+          qrToken: resolved.token,
+          fixedAmount: resolved.amount ?? null,
+        };
+      } catch {
+        // Keep token attached so /bayar/nominal can still attempt or report cleanly
+      }
+    }
+    return {
+      ...DEFAULT_RECEIVER,
+      qrToken,
+    };
+  }
 
   try {
     const parsed = JSON.parse(trimmed) as Partial<ReceiverInfo>;

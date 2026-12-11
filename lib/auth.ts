@@ -1,4 +1,5 @@
 import { apiFetch } from "@/lib/http";
+import { syncBalance } from "@/lib/paymentStore";
 
 export type Role = "USER" | "MERCHANT" | "ADMIN";
 
@@ -45,6 +46,8 @@ export function saveSession(session: Session): void {
     "sakoe_role",
     session.user.role === "ADMIN" ? "admin" : "user"
   );
+  syncBalance(session.user.balance);
+  window.dispatchEvent(new Event("storage"));
 }
 
 export function getToken(): string | null {

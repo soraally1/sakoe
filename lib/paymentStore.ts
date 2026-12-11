@@ -25,6 +25,8 @@ export interface PaymentState {
 export interface ReceiverInfo {
   id: string;
   username: string;
+  qrToken?: string;
+  fixedAmount?: number | null;
 }
 
 const STORAGE_KEY = "sakoe_payment_state";
@@ -33,27 +35,15 @@ const QR_RECEIVER_KEY = "sakoe_qr_receiver";
 const STORE_EVENT = "sakoe-payment-store";
 
 export const DEFAULT_RECEIVER: ReceiverInfo = {
-  id: "230124021",
-  username: "Penerima",
+  id: "",
+  username: "",
 };
 
-export const DEFAULT_SPLIT_FRIENDS: SplitFriend[] = [
-  { id: "230124021", username: "Teman1", amount: 17000 },
-  { id: "2301974023", username: "Teman2", amount: 10000 },
-];
+export const DEFAULT_SPLIT_FRIENDS: SplitFriend[] = [];
 
 const DEFAULT_STATE: PaymentState = {
-  balance: 105000,
-  transactions: [
-    {
-      id: "tx-init-1",
-      label: "Pembayaran",
-      receiverId: "3022914341",
-      receiverName: "Penerima",
-      amount: 12000,
-      createdAt: "2026-12-08T09:15:00.000Z",
-    },
-  ],
+  balance: 0,
+  transactions: [],
 };
 
 let cachedRaw: string | null | undefined;
@@ -110,15 +100,32 @@ export function usePaymentState(): PaymentState {
   );
 }
 
+export function syncBalance(balance: number): void {
+  const current = getPaymentSnapshot();
+  const next: PaymentState = {
+    ...current,
+    balance: Math.max(0, balance),
+  };
+  const serialized = JSON.stringify(next);
+  cachedRaw = serialized;
+  cachedState = next;
+  window.localStorage.setItem(STORAGE_KEY, serialized);
+  window.dispatchEvent(new Event(STORE_EVENT));
+}
+
 export function recordPayment(input: {
   amount: number;
   receiverId: string;
   receiverName: string;
   label?: string;
+  overrideBalance?: number;
 }): PaymentState {
   const current = getPaymentSnapshot();
   const next: PaymentState = {
-    balance: Math.max(0, current.balance - input.amount),
+    balance:
+      typeof input.overrideBalance === "number"
+        ? Math.max(0, input.overrideBalance)
+        : Math.max(0, current.balance - input.amount),
     transactions: [
       {
         id: crypto.randomUUID(),
@@ -218,7 +225,12 @@ function getQrSnapshot(): ReceiverInfo {
   try {
     const parsed = JSON.parse(raw) as Partial<ReceiverInfo>;
     if (parsed.id && parsed.username) {
-      cachedQr = { id: parsed.id, username: parsed.username };
+      cachedQr = {
+        id: parsed.id,
+        username: parsed.username,
+        qrToken: parsed.qrToken,
+        fixedAmount: parsed.fixedAmount ?? null,
+      };
       return cachedQr;
     }
   } catch {
