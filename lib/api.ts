@@ -25,29 +25,7 @@ export interface Transaction {
 
 export type TopUpRange = "week" | "month" | "all";
 
-const HOUR = 3_600_000;
-const DAY = 24 * HOUR;
-const ago = (ms: number) => new Date(Date.now() - ms).toISOString();
-const delay = (ms = 400) => new Promise((r) => setTimeout(r, ms));
-
-const MOCK_TRANSACTIONS: Record<string, Transaction[]> = {
-  "2301974021": [
-    { id: "t1", label: "Pembayaran", receiverId: "3022914341", amount: 12000, createdAt: ago(2 * HOUR) },
-    { id: "t2", label: "Pembayaran", receiverId: "3022914342", amount: 8000, createdAt: ago(1 * DAY) },
-    { id: "t3", label: "Pembayaran", receiverId: "3022914343", amount: 27000, createdAt: ago(3 * DAY) },
-  ],
-};
-
-const MOCK_TOPUPS: TopUp[] = [
-  { id: "p1", userId: "2301974021", username: "Pengguna", amount: 17000, createdAt: ago(1 * HOUR) },
-  { id: "p2", userId: "2301974022", username: "Teman1", amount: 50000, createdAt: ago(5 * HOUR) },
-  { id: "p3", userId: "2301974021", username: "Pengguna", amount: 20000, createdAt: ago(26 * HOUR) },
-  { id: "p4", userId: "2301974022", username: "Teman1", amount: 100000, createdAt: ago(3 * DAY) },
-  { id: "p5", userId: "2301974021", username: "Pengguna", amount: 15000, createdAt: ago(6 * DAY) },
-  { id: "p6", userId: "2301974022", username: "Teman1", amount: 30000, createdAt: ago(10 * DAY) },
-  { id: "p7", userId: "2301974021", username: "Pengguna", amount: 25000, createdAt: ago(40 * DAY) },
-];
-
+const DAY = 24 * 3_600_000;
 const PAGE_SIZE = 5;
 
 const jakartaDate = (iso: string) =>
@@ -57,7 +35,8 @@ function fileToDataUrl(file: File): Promise<string> {
   return new Promise((resolve, reject) => {
     const reader = new FileReader();
     reader.onload = () => resolve(String(reader.result ?? ""));
-    reader.onerror = () => reject(new Error("Gagal membaca file bukti pembayaran."));
+    reader.onerror = () =>
+      reject(new Error("Gagal membaca file bukti pembayaran."));
     reader.readAsDataURL(file);
   });
 }
@@ -67,6 +46,7 @@ export async function searchUserById(id: string): Promise<User | null> {
   try {
     const data = await apiFetch<{
       id: string;
+      sakoe_number?: string;
       username: string;
       balance: number;
     }>(`/api/admin/users/${encodeURIComponent(id)}`, {
@@ -74,7 +54,7 @@ export async function searchUserById(id: string): Promise<User | null> {
       token,
     });
     return {
-      id: data.id,
+      id: data.sakoe_number || data.id,
       username: data.username,
       balance: data.balance,
     };
@@ -120,9 +100,36 @@ export async function topUpUser(input: TopUpInput): Promise<TopUpResult> {
   };
 }
 
-export async function getUserTransactions(userId: string): Promise<Transaction[]> {
-  await delay();
-  return MOCK_TRANSACTIONS[userId] ?? [];
+export async function getUserTransactions(
+  userId: string
+): Promise<Transaction[]> {
+  const token = getToken();
+  const data = await apiFetch<{
+    transactions: Array<{
+      id: string;
+      type: string;
+      receiver_id: string;
+      receiver_sakoe_number?: string;
+      amount: number;
+      created_at: string;
+    }>;
+  }>(`/api/admin/users/${encodeURIComponent(userId)}/transactions`, {
+    method: "GET",
+    token,
+  });
+
+  return (data.transactions ?? []).map((t) => ({
+    id: t.id,
+    label:
+      t.type === "QR_PAYMENT"
+        ? "Pembayaran QR"
+        : t.type === "SPLIT_BILL" || t.type === "SPLIT_PAYMENT"
+          ? "Split Bill"
+          : "Pembayaran",
+    receiverId: t.receiver_sakoe_number || t.receiver_id,
+    amount: t.amount,
+    createdAt: t.created_at,
+  }));
 }
 
 export interface TopUpHistoryParams {
@@ -134,11 +141,34 @@ export interface TopUpHistoryParams {
 export async function getTopUpHistory(
   params: TopUpHistoryParams
 ): Promise<{ items: TopUp[]; hasNext: boolean }> {
-  await delay();
-  const days = params.range === "week" ? 7 : params.range === "month" ? 30 : Infinity;
+  const token = getToken();
+  const data = await apiFetch<{
+    topups: Array<{
+      id: string;
+      user_id: string;
+      sakoe_number?: string;
+      username: string;
+      amount: number;
+      created_at: string;
+    }>;
+  }>("/api/admin/topups", {
+    method: "GET",
+    token,
+  });
+
+  const allTopups: TopUp[] = (data.topups ?? []).map((t) => ({
+    id: t.id,
+    userId: t.sakoe_number || t.user_id,
+    username: t.username,
+    amount: t.amount,
+    createdAt: t.created_at,
+  }));
+
+  const days =
+    params.range === "week" ? 7 : params.range === "month" ? 30 : Infinity;
   const cutoff = Date.now() - days * DAY;
 
-  const filtered = MOCK_TOPUPS.filter((t) =>
+  const filtered = allTopups.filter((t) =>
     params.date
       ? jakartaDate(t.createdAt) === params.date
       : new Date(t.createdAt).getTime() >= cutoff
