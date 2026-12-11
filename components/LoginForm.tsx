@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { useRef, useState } from "react";
 import { NotchedInput } from "@/components/NotchedInput";
 import { SakoeLogo } from "@/components/SakoeLogo";
+import { login, saveSession } from "@/lib/auth";
 
 export function LoginForm() {
   const router = useRouter();
@@ -12,20 +13,26 @@ export function LoginForm() {
   const [password, setPassword] = useState("");
   const [resetEmail, setResetEmail] = useState("");
   const [resetSent, setResetSent] = useState(false);
+  const [submitting, setSubmitting] = useState(false);
+  const [errorMsg, setErrorMsg] = useState("");
   const resetDialogRef = useRef<HTMLDialogElement>(null);
 
-  const handleSubmit = (e: React.FormEvent<HTMLFormElement>) => {
+  const handleSubmit = async (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
-    if (!e.currentTarget.checkValidity()) return;
+    if (submitting || !e.currentTarget.checkValidity()) return;
 
-    const existing = window.localStorage.getItem("sakoe_username");
-    if (!existing) {
-      const prefix = email.split("@")[0]?.trim() || "Username";
-      window.localStorage.setItem("sakoe_username", prefix);
+    setErrorMsg("");
+    setSubmitting(true);
+    try {
+      const session = await login(email, password);
+      saveSession(session);
+      router.push(session.user.role === "ADMIN" ? "/admin" : "/");
+    } catch (err) {
+      setErrorMsg(
+        err instanceof Error ? err.message : "Login gagal. Coba lagi."
+      );
+      setSubmitting(false);
     }
-    const isAdmin = email.split("@")[0]?.trim().toLowerCase() === "admin";
-    window.localStorage.setItem("sakoe_role", isAdmin ? "admin" : "user");
-    router.push(isAdmin ? "/admin" : "/");
   };
 
   const openResetDialog = () => {
@@ -104,11 +111,21 @@ export function LoginForm() {
             </Link>
           </p>
 
+          {errorMsg && (
+            <p
+              role="alert"
+              className="text-center text-[12px] font-semibold text-[#DC2626]"
+            >
+              {errorMsg}
+            </p>
+          )}
+
           <button
             type="submit"
-            className="mt-2 mx-auto h-[46px] w-[74%] rounded-full bg-[#0B43E6] text-[20px] font-extrabold tracking-tight text-[#FFEB1B] transition hover:bg-[#0834B8] active:scale-[0.98] cursor-pointer"
+            disabled={submitting}
+            className="mt-2 mx-auto h-[46px] w-[74%] rounded-full bg-[#0B43E6] text-[20px] font-extrabold tracking-tight text-[#FFEB1B] transition hover:bg-[#0834B8] active:scale-[0.98] disabled:opacity-60 disabled:cursor-not-allowed cursor-pointer"
           >
-            Login
+            {submitting ? "Memproses..." : "Login"}
           </button>
         </form>
       </div>

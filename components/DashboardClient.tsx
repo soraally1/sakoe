@@ -8,34 +8,8 @@ import cekRiwayatImg from "@/image/CekRiwayat.webp";
 import splitBillImg from "@/image/splitbill.webp";
 import uangSakoeImg from "@/image/UangSakoe.webp";
 import { SakoeLogo } from "@/components/SakoeLogo";
-
-type ModalKind = "admin" | "history" | "pay" | "split" | "qr" | null;
-
-const MODAL_CONTENT: Record<
-  Exclude<ModalKind, null>,
-  { title: string; subtitle: string }
-> = {
-  admin: {
-    title: "Hubungi Admin Sakoe",
-    subtitle: "Top up saldo Sakoe kamu lewat admin resmi.",
-  },
-  history: {
-    title: "Riwayat Transaksi",
-    subtitle: "Catatan transaksi terbaru akun Sakoe kamu.",
-  },
-  pay: {
-    title: "Pembayaran Cepat",
-    subtitle: "Bayar tagihan atau merchant secara instan.",
-  },
-  split: {
-    title: "Bagi Pembayaran Kamu",
-    subtitle: "Patungan tagihan bareng teman tanpa ribet.",
-  },
-  qr: {
-    title: "Scan QR Pembayaran",
-    subtitle: "Arahkan kamera ke kode QRIS merchant.",
-  },
-};
+import { formatRupiahDot } from "@/lib/format";
+import { usePaymentState } from "@/lib/paymentStore";
 
 function subscribeUsername(callback: () => void) {
   window.addEventListener("storage", callback);
@@ -56,17 +30,18 @@ export function DashboardClient() {
     getUsernameSnapshot,
     getUsernameServerSnapshot
   );
-  const [activeModal, setActiveModal] = useState<ModalKind>(null);
+  const { balance } = usePaymentState();
+  const [adminOpen, setAdminOpen] = useState(false);
   const dialogRef = useRef<HTMLDialogElement>(null);
 
-  const openModal = (kind: Exclude<ModalKind, null>) => {
-    setActiveModal(kind);
+  const openAdminModal = () => {
+    setAdminOpen(true);
     dialogRef.current?.showModal();
   };
 
-  const closeModal = () => {
+  const closeAdminModal = () => {
     dialogRef.current?.close();
-    setActiveModal(null);
+    setAdminOpen(false);
   };
 
   return (
@@ -114,14 +89,14 @@ export function DashboardClient() {
                 Total uang Sakoe kamu!
               </p>
               <p className="mt-0.5 text-[29px] sm:text-[31px] leading-[1.15] font-extrabold tracking-tight text-[#FFEB1B]">
-                Rp. 105.000
+                {formatRupiahDot(balance)}
               </p>
               <p className="mt-3.5 mb-1.5 text-[10.5px] font-medium text-[#FFEB1B]">
                 Mau tambah uang sakoe?
               </p>
               <button
                 type="button"
-                onClick={() => openModal("admin")}
+                onClick={openAdminModal}
                 className="inline-flex items-center gap-1.5 rounded-[7px] bg-[#FFEB1B] px-3 py-1 text-[11px] font-bold text-[#0B43E6] transition hover:brightness-95 active:scale-[0.98] cursor-pointer"
               >
                 <svg
@@ -163,13 +138,12 @@ export function DashboardClient() {
                   className="block h-auto w-full"
                 />
               </div>
-              <button
-                type="button"
-                onClick={() => openModal("history")}
-                className="absolute right-2 bottom-2 z-10 rounded-[6px] bg-[#FFEB1B] px-2.5 py-1 text-[9.5px] leading-none font-bold text-[#0B43E6] transition hover:brightness-95 active:scale-[0.98] cursor-pointer"
+              <Link
+                href="/riwayat"
+                className="absolute right-2 bottom-2 z-10 rounded-[6px] bg-[#FFEB1B] px-2.5 py-1 text-[9.5px] leading-none font-bold text-[#0B43E6] transition hover:brightness-95 active:scale-[0.98]"
               >
                 Cek Riwayat!
-              </button>
+              </Link>
             </div>
 
             {/* Pembayaran Cepat */}
@@ -187,13 +161,12 @@ export function DashboardClient() {
                   className="block h-auto w-full"
                 />
               </div>
-              <button
-                type="button"
-                onClick={() => openModal("pay")}
-                className="absolute bottom-2 left-2 z-10 rounded-[6px] bg-[#FFEB1B] px-2 py-1 text-[9px] leading-none font-bold text-[#0B43E6] transition hover:brightness-95 active:scale-[0.98] cursor-pointer"
+              <Link
+                href="/bayar"
+                className="absolute bottom-2 left-2 z-10 rounded-[6px] bg-[#FFEB1B] px-2 py-1 text-[9px] leading-none font-bold text-[#0B43E6] transition hover:brightness-95 active:scale-[0.98]"
               >
                 Bayar Sekarang!
-              </button>
+              </Link>
             </div>
           </div>
 
@@ -205,10 +178,9 @@ export function DashboardClient() {
                 <br />
                 Kamu!
               </h2>
-              <button
-                type="button"
-                onClick={() => openModal("split")}
-                className="mt-6 inline-flex items-center gap-1.5 self-start rounded-[7px] bg-[#FFEB1B] px-3 py-1 text-[11px] font-bold text-[#0B43E6] transition hover:brightness-95 active:scale-[0.98] cursor-pointer"
+              <Link
+                href="/split-bill"
+                className="mt-6 inline-flex items-center gap-1.5 self-start rounded-[7px] bg-[#FFEB1B] px-3 py-1 text-[11px] font-bold text-[#0B43E6] transition hover:brightness-95 active:scale-[0.98]"
               >
                 <span
                   aria-hidden="true"
@@ -217,13 +189,14 @@ export function DashboardClient() {
                   Rp
                 </span>
                 <span>Bagi Sekarang!</span>
-              </button>
+              </Link>
             </div>
             <div className="pointer-events-none absolute right-0 bottom-0 w-[50%] max-w-[196px] translate-x-[4.2%] translate-y-[14.4%] select-none">
               <Image
                 src={splitBillImg}
                 alt=""
                 aria-hidden="true"
+                loading="eager"
                 className="block h-auto w-full"
               />
             </div>
@@ -236,11 +209,10 @@ export function DashboardClient() {
           aria-label="Navigasi utama"
           className="relative flex h-[60px] items-center justify-center rounded-[10px] bg-[#0B43E6] shadow-[0_8px_24px_rgba(11,67,230,0.22)]"
         >
-          <button
-            type="button"
-            onClick={() => openModal("qr")}
+          <Link
+            href="/bayar/qr"
             aria-label="Scan QR untuk bayar"
-            className="absolute -top-7 left-1/2 flex h-[68px] w-[68px] -translate-x-1/2 items-center justify-center rounded-full border-[6px] border-[#0B43E6] bg-white text-[#0B43E6] shadow-sm transition hover:scale-105 active:scale-95 cursor-pointer"
+            className="absolute -top-7 left-1/2 flex h-[68px] w-[68px] -translate-x-1/2 items-center justify-center rounded-full border-[6px] border-[#0B43E6] bg-white text-[#0B43E6] shadow-sm transition hover:scale-105 active:scale-95"
           >
             <svg
               viewBox="0 0 28 28"
@@ -309,20 +281,20 @@ export function DashboardClient() {
                 fill="currentColor"
               />
             </svg>
-          </button>
+          </Link>
         </nav>
       </footer>
 
       <dialog
         ref={dialogRef}
         aria-labelledby="sakoe-action-title"
-        onCancel={() => setActiveModal(null)}
+        onCancel={() => setAdminOpen(false)}
         onClick={(e) => {
-          if (e.target === dialogRef.current) closeModal();
+          if (e.target === dialogRef.current) closeAdminModal();
         }}
         className="sakoe-dialog m-auto w-[calc(100%-2rem)] max-w-[360px] rounded-[24px] border border-[#E4ECFF] bg-white p-6 text-[#0B43E6] shadow-2xl"
       >
-        {activeModal && (
+        {adminOpen && (
           <div>
             <div className="flex items-start justify-between gap-3">
               <div>
@@ -330,15 +302,15 @@ export function DashboardClient() {
                   id="sakoe-action-title"
                   className="text-[18px] font-extrabold"
                 >
-                  {MODAL_CONTENT[activeModal].title}
+                  Hubungi Admin Sakoe
                 </h2>
                 <p className="mt-1 text-[12.5px] text-[#475569]">
-                  {MODAL_CONTENT[activeModal].subtitle}
+                  Top up saldo Sakoe kamu lewat admin resmi.
                 </p>
               </div>
               <button
                 type="button"
-                onClick={closeModal}
+                onClick={closeAdminModal}
                 aria-label="Tutup dialog"
                 className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-[#0B43E6] hover:bg-[#EEF3FF] cursor-pointer"
               >
@@ -346,96 +318,22 @@ export function DashboardClient() {
               </button>
             </div>
 
-            <div className="mt-5">
-              {activeModal === "admin" && (
-                <div className="space-y-3 rounded-[16px] bg-[#F4F7FC] p-4 text-[13px] text-[#0B2265]">
-                  <div className="flex items-center justify-between">
-                    <span className="text-[#475569]">WhatsApp Admin</span>
-                    <span className="font-bold text-[#0B43E6]">
-                      +62 812-3456-7890
-                    </span>
-                  </div>
-                  <div className="flex items-center justify-between">
-                    <span className="text-[#475569]">Jam Operasional</span>
-                    <span className="font-semibold">08.00 – 21.00 WIB</span>
-                  </div>
-                </div>
-              )}
-
-              {activeModal === "history" && (
-                <ul className="space-y-2.5">
-                  {[
-                    { label: "Kantin Kampus", time: "Hari ini, 09:15", amount: "- Rp. 15.000", out: true },
-                    { label: "Top Up Admin", time: "Kemarin, 14:20", amount: "+ Rp. 50.000", out: false },
-                    { label: "Patungan Kopi", time: "2 hari lalu", amount: "- Rp. 10.000", out: true },
-                  ].map((item) => (
-                    <li
-                      key={item.label}
-                      className="flex items-center justify-between rounded-[14px] bg-[#F4F7FC] px-3.5 py-2.5 text-[13px]"
-                    >
-                      <div>
-                        <p className="font-bold text-[#0B2265]">{item.label}</p>
-                        <p className="text-[11px] text-[#64748B]">{item.time}</p>
-                      </div>
-                      <span
-                        className={`font-extrabold ${
-                          item.out ? "text-[#DC2626]" : "text-[#15803D]"
-                        }`}
-                      >
-                        {item.amount}
-                      </span>
-                    </li>
-                  ))}
-                </ul>
-              )}
-
-              {activeModal === "pay" && (
-                <div className="space-y-3 rounded-[16px] bg-[#F4F7FC] p-4 text-[13px] text-[#0B2265]">
-                  <p>
-                    Saldo tersedia:{" "}
-                    <span className="font-extrabold text-[#0B43E6]">
-                      Rp. 105.000
-                    </span>
-                  </p>
-                  <p className="text-[12px] text-[#475569]">
-                    Pilih merchant atau masukkan nominal pembayaran cepat di
-                    sini setelah terhubung dengan backend Sakoe.
-                  </p>
-                </div>
-              )}
-
-              {activeModal === "split" && (
-                <div className="space-y-2.5 rounded-[16px] border border-[#F58200]/30 bg-[#FFF7ED] p-4 text-[13px] text-[#0B2265]">
-                  <div className="flex items-center justify-between">
-                    <span className="text-[#475569]">Estimasi per orang</span>
-                    <span className="font-extrabold text-[#0B43E6]">
-                      Rp. 10.000
-                    </span>
-                  </div>
-                  <p className="text-[12px] text-[#64748B]">
-                    Bagikan tagihan otomatis ke sesama pengguna Sakoe dalam
-                    hitungan detik.
-                  </p>
-                </div>
-              )}
-
-              {activeModal === "qr" && (
-                <div className="flex flex-col items-center rounded-[18px] bg-[#0B43E6] p-6 text-center text-[#FFEB1B]">
-                  <div className="flex h-32 w-32 items-center justify-center rounded-[16px] border-2 border-dashed border-[#FFEB1B]/80 bg-white/10">
-                    <span className="text-[12px] font-bold">
-                      Area Kamera QR
-                    </span>
-                  </div>
-                  <p className="mt-3 text-[12px] text-white/90">
-                    Siap memindai kode QR pembayaran Sakoe &amp; QRIS.
-                  </p>
-                </div>
-              )}
+            <div className="mt-5 space-y-3 rounded-[16px] bg-[#F4F7FC] p-4 text-[13px] text-[#0B2265]">
+              <div className="flex items-center justify-between">
+                <span className="text-[#475569]">WhatsApp Admin</span>
+                <span className="font-bold text-[#0B43E6]">
+                  +62 812-3456-7890
+                </span>
+              </div>
+              <div className="flex items-center justify-between">
+                <span className="text-[#475569]">Jam Operasional</span>
+                <span className="font-semibold">08.00 – 21.00 WIB</span>
+              </div>
             </div>
 
             <button
               type="button"
-              onClick={closeModal}
+              onClick={closeAdminModal}
               className="mt-5 h-11 w-full rounded-full bg-[#0B43E6] text-[14px] font-bold text-[#FFEB1B] transition hover:bg-[#0834B8] cursor-pointer"
             >
               Tutup

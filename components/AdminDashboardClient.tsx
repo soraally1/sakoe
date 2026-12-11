@@ -2,7 +2,7 @@
 
 import Image from "next/image";
 import { useRouter } from "next/navigation";
-import { useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { useEffect, useRef, useState } from "react";
 import avatarUserImg from "@/image/AvatarUser.png";
 import bayarImg from "@/image/Bayar.webp";
 import cekRiwayatImg from "@/image/CekRiwayat.webp";
@@ -12,56 +12,62 @@ import { AdminTopUpForm } from "@/components/AdminTopUpForm";
 import { NotchedInput } from "@/components/NotchedInput";
 import { SakoeLogo } from "@/components/SakoeLogo";
 import { searchUserById, type User } from "@/lib/api";
+import { getSessionUser, getToken } from "@/lib/auth";
 
 type View = "topup" | "transaksi" | "riwayat-topup";
-type SearchStatus = "idle" | "loading" | "found" | "notfound";
-
-function subscribeRole(callback: () => void) {
-  window.addEventListener("storage", callback);
-  return () => window.removeEventListener("storage", callback);
-}
-const getRole = () => window.localStorage.getItem("sakoe_role") ?? "user";
-const getServerRole = () => "checking";
+type SearchStatus = "idle" | "loading" | "found" | "notfound" | "error";
 
 export function AdminDashboardClient() {
   const router = useRouter();
-  const role = useSyncExternalStore(subscribeRole, getRole, getServerRole);
-
+  const [authorized, setAuthorized] = useState(false);
   const [view, setView] = useState<View>("topup");
   const [userId, setUserId] = useState("");
   const [foundUser, setFoundUser] = useState<User | null>(null);
   const [status, setStatus] = useState<SearchStatus>("idle");
+  const [searchError, setSearchError] = useState("");
   const requestId = useRef(0);
   const [step, setStep] = useState<"cari" | "nominal">("cari");
 
-  // proteksi
   useEffect(() => {
-    if (role !== "checking" && role !== "admin") router.replace("/");
-  }, [role, router]);
+    const token = getToken();
+    const user = getSessionUser();
+    if (!token || !user) {
+      router.replace("/login");
+      return;
+    }
+    if (user.role !== "ADMIN") {
+      router.replace("/");
+      return;
+    }
+    setAuthorized(true);
+  }, [router]);
 
-  if (role !== "admin") return null;
+  if (!authorized) {
+    return null;
+  }
+
   if (view === "topup" && step === "nominal" && foundUser) {
-  return (
-    <AdminTopUpForm
-      user={foundUser}
-      onBack={() => setStep("cari")}
-      onFinish={() => {
-        setUserId("");
-        setFoundUser(null);
-        setStatus("idle");
-        setStep("cari");
-      }}
-    />
-  );
-}
+    return (
+      <AdminTopUpForm
+        user={foundUser}
+        onBack={() => setStep("cari")}
+        onFinish={() => {
+          setUserId("");
+          setFoundUser(null);
+          setStatus("idle");
+          setStep("cari");
+        }}
+      />
+    );
+  }
 
-if (view === "transaksi") {
-  return <AdminTransactionHistory onBack={() => setView("topup")} />;
-}
+  if (view === "transaksi") {
+    return <AdminTransactionHistory onBack={() => setView("topup")} />;
+  }
 
-if (view === "riwayat-topup") {
-  return <AdminTopUpHistory onBack={() => setView("topup")} />;
-}
+  if (view === "riwayat-topup") {
+    return <AdminTopUpHistory onBack={() => setView("topup")} />;
+  }
 
   const handleIdChange = async (value: string) => {
     setUserId(value);
@@ -71,13 +77,25 @@ if (view === "riwayat-topup") {
     if (!id) {
       setFoundUser(null);
       setStatus("idle");
+      setSearchError("");
       return;
     }
+
     setStatus("loading");
-    const user = await searchUserById(id);
-    if (current !== requestId.current) return; // abaikan hasil lama
-    setFoundUser(user);
-    setStatus(user ? "found" : "notfound");
+    setSearchError("");
+    try {
+      const user = await searchUserById(id);
+      if (current !== requestId.current) return;
+      setFoundUser(user);
+      setStatus(user ? "found" : "notfound");
+    } catch (err) {
+      if (current !== requestId.current) return;
+      setFoundUser(null);
+      setStatus("error");
+      setSearchError(
+        err instanceof Error ? err.message : "Gagal mencari pengguna."
+      );
+    }
   };
 
   return (
@@ -92,7 +110,6 @@ if (view === "riwayat-topup") {
           <span className="font-extrabold italic">Admin</span>
         </h1>
 
-        {/* Dua kartu menu */}
         <div className="grid grid-cols-2 gap-4">
           <div className="relative flex min-h-[126px] flex-col justify-between overflow-hidden rounded-[12px] bg-[#0B43E6] p-3.5">
             <h2 className="relative z-10 text-[13.5px] leading-snug font-semibold text-[#FFEB1B]">
@@ -131,7 +148,6 @@ if (view === "riwayat-topup") {
           </div>
         </div>
 
-        {/* Area dinamis */}
         {view === "topup" ? (
           <section className="mt-8 pb-8">
             <h2 className="text-[22px] leading-tight font-extrabold text-[#0B43E6]">
@@ -145,7 +161,6 @@ if (view === "riwayat-topup") {
                 id="admin-user-id"
                 name="userId"
                 label="Id Pengguna"
-                inputMode="numeric"
                 autoComplete="off"
                 value={userId}
                 onChange={(e) => handleIdChange(e.target.value)}
@@ -171,6 +186,12 @@ if (view === "riwayat-topup") {
               {status === "notfound" && (
                 <p className="mt-6 text-center text-[13px] font-semibold text-[#DC2626]">
                   Id pengguna tidak ditemukan.
+                </p>
+              )}
+
+              {status === "error" && (
+                <p className="mt-6 text-center text-[13px] font-semibold text-[#DC2626]">
+                  {searchError}
                 </p>
               )}
 
