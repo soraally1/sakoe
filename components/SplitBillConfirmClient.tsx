@@ -16,6 +16,8 @@ import {
   useSplitBillDraft,
   type ReceiverInfo,
 } from "@/lib/paymentStore";
+import { getAuthToken } from "@/lib/qrApi";
+import { createSplitBill } from "@/lib/splitBillApi";
 
 export function SplitBillConfirmClient() {
   const router = useRouter();
@@ -31,6 +33,7 @@ export function SplitBillConfirmClient() {
     "default" | "loading" | "found" | "notfound"
   >("default");
   const [customTotal, setCustomTotal] = useState<number | null>(null);
+  const [submitting, setSubmitting] = useState(false);
   const [errorMsg, setErrorMsg] = useState("");
   const requestId = useRef(0);
 
@@ -61,8 +64,9 @@ export function SplitBillConfirmClient() {
     }
   };
 
-  const handleConfirm = (e: React.FormEvent<HTMLFormElement>) => {
+  const handleConfirm = async (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
+    if (submitting) return;
     setErrorMsg("");
 
     if (!receiver || lookupStatus === "notfound") {
@@ -73,6 +77,36 @@ export function SplitBillConfirmClient() {
       setErrorMsg("Masukkan nominal pembayaran lebih dari Rp 0.");
       return;
     }
+
+    if (getAuthToken()) {
+      setSubmitting(true);
+      try {
+        const res = await createSplitBill({
+          receiverId: receiver.id,
+          receiverUsername: receiver.username,
+          participants: friends,
+          confirmNow: true,
+        });
+        recordPayment({
+          amount: res.split_bill.total_amount,
+          receiverId: res.split_bill.receiver_id,
+          receiverName: receiver.username,
+          label: "SplitBill",
+          overrideBalance: res.host_balance,
+        });
+        clearSplitBillDraft();
+        router.push("/bayar/berhasil");
+        return;
+      } catch (err) {
+        setErrorMsg(
+          err instanceof Error ? err.message : "Gagal memproses Split Bill."
+        );
+        return;
+      } finally {
+        setSubmitting(false);
+      }
+    }
+
     if (totalAmount > balance) {
       setErrorMsg(`Saldo tidak mencukupi (tersedia ${formatRupiah(balance)}).`);
       return;
@@ -143,9 +177,10 @@ export function SplitBillConfirmClient() {
 
         <button
           type="submit"
-          className="mt-5 self-end rounded-full border-2 border-[#0B43E6] px-6 py-1 text-[12px] font-bold text-[#0B43E6] transition hover:bg-[#EEF3FF] active:scale-[0.98] cursor-pointer"
+          disabled={submitting}
+          className="mt-5 self-end rounded-full border-2 border-[#0B43E6] px-6 py-1 text-[12px] font-bold text-[#0B43E6] transition hover:bg-[#EEF3FF] disabled:opacity-50 active:scale-[0.98] cursor-pointer"
         >
-          Konfirm
+          {submitting ? "Memproses..." : "Konfirm"}
         </button>
 
         <section className="mt-6">

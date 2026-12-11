@@ -12,9 +12,7 @@ import {
   type SplitFriend,
 } from "@/lib/paymentStore";
 
-const INITIAL_INVITE_FRIEND: SplitFriend[] = [
-  { id: "230124021", username: "Teman1", amount: 17000 },
-];
+const INITIAL_INVITE_FRIEND: SplitFriend[] = [];
 
 export function SplitBillInviteClient() {
   const router = useRouter();

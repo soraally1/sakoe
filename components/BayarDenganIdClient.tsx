@@ -9,6 +9,7 @@ import { NominalInput } from "@/components/NominalInput";
 import { NotchedInput } from "@/components/NotchedInput";
 import { ReceiverBadge } from "@/components/ReceiverBadge";
 import { searchUserById } from "@/lib/api";
+import { createDirectPayment } from "@/lib/backendApi";
 import { formatRupiah } from "@/lib/format";
 import {
   DEFAULT_RECEIVER,
@@ -16,6 +17,7 @@ import {
   usePaymentState,
   type ReceiverInfo,
 } from "@/lib/paymentStore";
+import { getAuthToken } from "@/lib/qrApi";
 
 export function BayarDenganIdClient() {
   const router = useRouter();
@@ -28,6 +30,7 @@ export function BayarDenganIdClient() {
     "default" | "loading" | "found" | "notfound"
   >("default");
   const [amount, setAmount] = useState(12000);
+  const [submitting, setSubmitting] = useState(false);
   const [errorMsg, setErrorMsg] = useState("");
   const requestId = useRef(0);
 
@@ -56,16 +59,49 @@ export function BayarDenganIdClient() {
     }
   };
 
-  const handlePay = (e: React.FormEvent<HTMLFormElement>) => {
+  const handlePay = async (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
+    if (submitting) return;
     setErrorMsg("");
+
+    if (amount <= 0) {
+      setErrorMsg("Masukkan nominal pembayaran lebih dari Rp 0.");
+      return;
+    }
+
+    const rawReceiver = receiverIdInput.trim();
+    if (getAuthToken()) {
+      if (!rawReceiver) {
+        setErrorMsg("Masukkan ID, username, atau email penerima.");
+        return;
+      }
+      setSubmitting(true);
+      try {
+        const res = await createDirectPayment({
+          receiver: rawReceiver,
+          amount,
+        });
+        recordPayment({
+          amount: res.payment.amount,
+          receiverId: res.payment.receiver_id,
+          receiverName: receiver?.username || rawReceiver,
+          label: "Pembayaran",
+          overrideBalance: res.sender_balance,
+        });
+        router.push("/bayar/berhasil");
+        return;
+      } catch (err) {
+        setErrorMsg(
+          err instanceof Error ? err.message : "Pembayaran gagal diproses."
+        );
+        return;
+      } finally {
+        setSubmitting(false);
+      }
+    }
 
     if (!receiver || lookupStatus === "notfound") {
       setErrorMsg("Id Pembayaran tidak ditemukan.");
-      return;
-    }
-    if (amount <= 0) {
-      setErrorMsg("Masukkan nominal pembayaran lebih dari Rp 0.");
       return;
     }
     if (amount > balance) {
@@ -98,7 +134,6 @@ export function BayarDenganIdClient() {
             id="bayar-receiver-id"
             name="receiverId"
             label="Id Pembayaran"
-            inputMode="numeric"
             autoComplete="off"
             value={receiverIdInput}
             onChange={(e) => handleIdChange(e.target.value)}
@@ -137,9 +172,10 @@ export function BayarDenganIdClient() {
           </h2>
           <button
             type="submit"
-            className="relative z-10 mt-4 self-start rounded-[7px] bg-[#FFEB1B] px-3.5 py-1.5 text-[12px] font-bold text-[#0B43E6] transition hover:brightness-95 active:scale-[0.98] cursor-pointer"
+            disabled={submitting}
+            className="relative z-10 mt-4 self-start rounded-[7px] bg-[#FFEB1B] px-3.5 py-1.5 text-[12px] font-bold text-[#0B43E6] transition hover:brightness-95 disabled:opacity-60 active:scale-[0.98] cursor-pointer"
           >
-            Bayar Sekarang!
+            {submitting ? "Memproses..." : "Bayar Sekarang!"}
           </button>
           <div className="pointer-events-none absolute right-0 bottom-0 w-[43%] max-w-[164px] translate-x-[4.6%] translate-y-[0.5%] select-none">
             <Image

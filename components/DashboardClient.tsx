@@ -2,37 +2,67 @@
 
 import Image from "next/image";
 import Link from "next/link";
-import { useRef, useState, useSyncExternalStore } from "react";
+import { useRouter } from "next/navigation";
+import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import bayarImg from "@/image/Bayar.webp";
 import cekRiwayatImg from "@/image/CekRiwayat.webp";
 import splitBillImg from "@/image/splitbill.webp";
 import uangSakoeImg from "@/image/UangSakoe.webp";
 import { SakoeLogo } from "@/components/SakoeLogo";
+import { getSessionUser, getToken } from "@/lib/auth";
 import { formatRupiahDot } from "@/lib/format";
 import { usePaymentState } from "@/lib/paymentStore";
 
-function subscribeUsername(callback: () => void) {
+function subscribeAuth(callback: () => void) {
   window.addEventListener("storage", callback);
   return () => window.removeEventListener("storage", callback);
 }
 
+function getTokenSnapshot() {
+  return getToken();
+}
+
+function getTokenServerSnapshot() {
+  return null;
+}
+
 function getUsernameSnapshot() {
-  return window.localStorage.getItem("sakoe_username")?.trim() || "Username";
+  return (
+    getSessionUser()?.username?.trim() ||
+    window.localStorage.getItem("sakoe_username")?.trim() ||
+    ""
+  );
 }
 
 function getUsernameServerSnapshot() {
-  return "Username";
+  return "";
 }
 
 export function DashboardClient() {
+  const router = useRouter();
+  const token = useSyncExternalStore(
+    subscribeAuth,
+    getTokenSnapshot,
+    getTokenServerSnapshot
+  );
   const username = useSyncExternalStore(
-    subscribeUsername,
+    subscribeAuth,
     getUsernameSnapshot,
     getUsernameServerSnapshot
   );
   const { balance } = usePaymentState();
   const [adminOpen, setAdminOpen] = useState(false);
   const dialogRef = useRef<HTMLDialogElement>(null);
+
+  useEffect(() => {
+    if (!token) {
+      router.replace("/login");
+    }
+  }, [token, router]);
+
+  if (!token) {
+    return null;
+  }
 
   const openAdminModal = () => {
     setAdminOpen(true);
