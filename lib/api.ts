@@ -41,6 +41,30 @@ function fileToDataUrl(file: File): Promise<string> {
   });
 }
 
+export async function lookupUser(query: string): Promise<User | null> {
+  const token = getToken();
+  try {
+    const data = await apiFetch<{
+      id: string;
+      sakoe_number?: string;
+      username: string;
+    }>(`/api/users/lookup?q=${encodeURIComponent(query)}`, {
+      method: "GET",
+      token,
+    });
+    return {
+      id: data.sakoe_number || data.id,
+      username: data.username,
+      balance: 0,
+    };
+  } catch (err) {
+    if (err instanceof ApiError && err.status === 404) {
+      return null;
+    }
+    throw err;
+  }
+}
+
 export async function searchUserById(id: string): Promise<User | null> {
   const token = getToken();
   try {

@@ -6,7 +6,7 @@ import { BackButton } from "@/components/BackButton";
 import { NominalInput } from "@/components/NominalInput";
 import { NotchedInput } from "@/components/NotchedInput";
 import { ReceiverBadge } from "@/components/ReceiverBadge";
-import { searchUserById } from "@/lib/api";
+import { lookupUser } from "@/lib/api";
 import { formatRupiah, formatShortRupiah } from "@/lib/format";
 import {
   clearSplitBillDraft,
@@ -52,13 +52,19 @@ export function SplitBillConfirmClient() {
     }
 
     setLookupStatus("loading");
-    const found = await searchUserById(trimmed);
-    if (current !== requestId.current) return;
+    try {
+      const found = await lookupUser(trimmed);
+      if (current !== requestId.current) return;
 
-    if (found) {
-      setReceiver({ id: found.id, username: found.username });
-      setLookupStatus("found");
-    } else {
+      if (found) {
+        setReceiver({ id: found.id, username: found.username });
+        setLookupStatus("found");
+      } else {
+        setReceiver(null);
+        setLookupStatus("notfound");
+      }
+    } catch {
+      if (current !== requestId.current) return;
       setReceiver(null);
       setLookupStatus("notfound");
     }
@@ -69,7 +75,7 @@ export function SplitBillConfirmClient() {
     if (submitting) return;
     setErrorMsg("");
 
-    if (!receiver || lookupStatus === "notfound") {
+    if (!receiver || !receiver.id || lookupStatus === "notfound") {
       setErrorMsg("Id Pembayaran tidak ditemukan.");
       return;
     }
@@ -81,18 +87,11 @@ export function SplitBillConfirmClient() {
     if (getAuthToken()) {
       setSubmitting(true);
       try {
-        const res = await createSplitBill({
+        await createSplitBill({
           receiverId: receiver.id,
           receiverUsername: receiver.username,
           participants: friends,
-          confirmNow: true,
-        });
-        recordPayment({
-          amount: res.split_bill.total_amount,
-          receiverId: res.split_bill.receiver_id,
-          receiverName: receiver.username,
-          label: "SplitBill",
-          overrideBalance: res.host_balance,
+          confirmNow: false,
         });
         clearSplitBillDraft();
         router.push("/bayar/berhasil");
@@ -154,7 +153,7 @@ export function SplitBillConfirmClient() {
               Id pembayaran tidak ditemukan.
             </p>
           )}
-          {receiver && lookupStatus !== "loading" && (
+          {receiver && receiver.id && lookupStatus !== "loading" && (
             <ReceiverBadge username={receiver.username} id={receiver.id} />
           )}
         </div>
