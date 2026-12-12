@@ -25,8 +25,96 @@ export interface CreateSplitBillResponse {
   host_balance: number;
 }
 
-const UUID_REGEX =
-  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const ID_OR_NUMBER_REGEX =
+  /^([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}|\d+)$/i;
+
+export interface SplitBillInvite {
+  participant_id: string;
+  split_id: string;
+  host_id: string;
+  host_username: string;
+  receiver_id: string;
+  receiver_username: string;
+  amount: number;
+  total_amount: number;
+  invite_status: "PENDING" | "ACCEPTED" | "DECLINED";
+  pay_status: "UNPAID" | "PAID" | "FAILED";
+  created_at: string;
+}
+
+export async function fetchPendingSplitInvites(): Promise<SplitBillInvite[]> {
+  const token = getAuthToken();
+  if (!token) return [];
+
+  const res = await fetch(`${API_BASE}/api/split-bills/invites`, {
+    method: "GET",
+    headers: { Authorization: `Bearer ${token}` },
+    cache: "no-store",
+  });
+  if (!res.ok) return [];
+  const data = (await res.json()) as { invites?: SplitBillInvite[] };
+  return data.invites ?? [];
+}
+
+export async function respondSplitInvite(
+  splitId: string,
+  inviteStatus: "ACCEPTED" | "DECLINED"
+): Promise<void> {
+  const token = getAuthToken();
+  if (!token) throw new Error("Silakan login terlebih dahulu.");
+
+  const res = await fetch(
+    `${API_BASE}/api/split-bills/${encodeURIComponent(splitId)}/respond`,
+    {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: `Bearer ${token}`,
+      },
+      body: JSON.stringify({ invite_status: inviteStatus }),
+    }
+  );
+  if (!res.ok) {
+    let message = "Gagal merespons undangan Split Bill.";
+    try {
+      const data = (await res.json()) as { error?: string };
+      if (data?.error) message = data.error;
+    } catch {
+      // Ignore non-JSON error body
+    }
+    throw new Error(message);
+  }
+}
+
+export async function paySplitShare(splitId: string): Promise<{
+  sender_balance: number;
+}> {
+  const token = getAuthToken();
+  if (!token) throw new Error("Silakan login terlebih dahulu.");
+
+  const res = await fetch(
+    `${API_BASE}/api/split-bills/${encodeURIComponent(splitId)}/pay`,
+    {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: `Bearer ${token}`,
+      },
+      body: JSON.stringify({ idempotency_key: crypto.randomUUID() }),
+    }
+  );
+  if (!res.ok) {
+    let message = "Gagal membayar bagian Split Bill.";
+    try {
+      const data = (await res.json()) as { error?: string };
+      if (data?.error) message = data.error;
+    } catch {
+      // Ignore non-JSON error body
+    }
+    throw new Error(message);
+  }
+  return (await res.json()) as { sender_balance: number };
+}
 
 export async function createSplitBill(input: {
   receiverId: string;
@@ -44,13 +132,13 @@ export async function createSplitBill(input: {
     confirm_now: input.confirmNow ?? true,
     note: input.note ?? "",
     participants: input.participants.map((p): SplitBillParticipantInput =>
-      UUID_REGEX.test(p.id)
+      ID_OR_NUMBER_REGEX.test(p.id)
         ? { user_id: p.id, amount: p.amount }
         : { username: p.username, amount: p.amount }
     ),
   };
 
-  if (UUID_REGEX.test(input.receiverId)) {
+  if (ID_OR_NUMBER_REGEX.test(input.receiverId)) {
     body.receiver_id = input.receiverId;
   } else {
     body.receiver_username = input.receiverUsername;

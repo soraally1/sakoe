@@ -11,7 +11,13 @@ import uangSakoeImg from "@/image/UangSakoe.webp";
 import { SakoeLogo } from "@/components/SakoeLogo";
 import { getSessionUser, getToken } from "@/lib/auth";
 import { formatRupiahDot } from "@/lib/format";
-import { usePaymentState } from "@/lib/paymentStore";
+import { syncBalance, usePaymentState } from "@/lib/paymentStore";
+import {
+  fetchPendingSplitInvites,
+  paySplitShare,
+  respondSplitInvite,
+  type SplitBillInvite,
+} from "@/lib/splitBillApi";
 
 const AUTH_LOADING = "__loading__";
 
@@ -83,7 +89,69 @@ export function DashboardClient() {
   const { balance } = usePaymentState();
   const [adminOpen, setAdminOpen] = useState(false);
   const [copiedId, setCopiedId] = useState(false);
+  const [invites, setInvites] = useState<SplitBillInvite[]>([]);
+  const [busySplitId, setBusySplitId] = useState<string | null>(null);
+  const [inviteError, setInviteError] = useState("");
   const dialogRef = useRef<HTMLDialogElement>(null);
+
+  useEffect(() => {
+    if (!token || token === AUTH_LOADING) return;
+    let cancelled = false;
+    fetchPendingSplitInvites()
+      .then((list) => {
+        if (!cancelled) setInvites(list);
+      })
+      .catch(() => {
+        // Ignore transient network errors
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [token]);
+
+  const handleRespondInvite = async (
+    splitId: string,
+    status: "ACCEPTED" | "DECLINED"
+  ) => {
+    setInviteError("");
+    setBusySplitId(splitId);
+    try {
+      await respondSplitInvite(splitId, status);
+      if (status === "DECLINED") {
+        setInvites((prev) => prev.filter((item) => item.split_id !== splitId));
+      } else {
+        setInvites((prev) =>
+          prev.map((item) =>
+            item.split_id === splitId
+              ? { ...item, invite_status: "ACCEPTED" }
+              : item
+          )
+        );
+      }
+    } catch (err) {
+      setInviteError(
+        err instanceof Error ? err.message : "Gagal memproses undangan."
+      );
+    } finally {
+      setBusySplitId(null);
+    }
+  };
+
+  const handlePayInvite = async (splitId: string) => {
+    setInviteError("");
+    setBusySplitId(splitId);
+    try {
+      const res = await paySplitShare(splitId);
+      syncBalance(res.sender_balance);
+      setInvites((prev) => prev.filter((item) => item.split_id !== splitId));
+    } catch (err) {
+      setInviteError(
+        err instanceof Error ? err.message : "Gagal membayar bagian Split Bill."
+      );
+    } finally {
+      setBusySplitId(null);
+    }
+  };
 
   const handleCopyId = async () => {
     if (!userId) return;
@@ -193,6 +261,79 @@ export function DashboardClient() {
         </section>
 
         <section className="flex flex-col gap-6 px-6 sm:px-7">
+          {invites.length > 0 && (
+            <div className="flex flex-col gap-3">
+              {invites.map((inv) => {
+                const isBusy = busySplitId === inv.split_id;
+                return (
+                  <div
+                    key={inv.participant_id}
+                    className="rounded-[12px] border-2 border-[#F58200] bg-[#FFFBEB] px-4 py-3 text-[#0B43E6]"
+                  >
+                    <div className="flex items-start justify-between gap-2">
+                      <div>
+                        <p className="text-[11px] font-extrabold uppercase tracking-wide text-[#F58200]">
+                          Undangan Split Bill
+                        </p>
+                        <p className="mt-0.5 text-[12.5px] font-bold text-[#0B2265]">
+                          #{inv.host_username} mengajak bayar ke #
+                          {inv.receiver_username}
+                        </p>
+                      </div>
+                      <span className="shrink-0 text-[13px] font-extrabold text-[#0B43E6]">
+                        {formatRupiahDot(inv.amount)}
+                      </span>
+                    </div>
+
+                    <div className="mt-2.5 flex items-center gap-2">
+                      {inv.invite_status === "PENDING" ? (
+                        <>
+                          <button
+                            type="button"
+                            disabled={isBusy}
+                            onClick={() =>
+                              handleRespondInvite(inv.split_id, "ACCEPTED")
+                            }
+                            className="rounded-full bg-[#0B43E6] px-3.5 py-1 text-[11px] font-bold text-[#FFEB1B] transition hover:bg-[#0834B8] disabled:opacity-60 cursor-pointer"
+                          >
+                            {isBusy ? "Memproses..." : "Terima"}
+                          </button>
+                          <button
+                            type="button"
+                            disabled={isBusy}
+                            onClick={() =>
+                              handleRespondInvite(inv.split_id, "DECLINED")
+                            }
+                            className="rounded-full border border-[#0B43E6] bg-white px-3.5 py-1 text-[11px] font-bold text-[#0B43E6] transition hover:bg-[#EEF3FF] disabled:opacity-60 cursor-pointer"
+                          >
+                            Tolak
+                          </button>
+                        </>
+                      ) : (
+                        <button
+                          type="button"
+                          disabled={isBusy}
+                          onClick={() => handlePayInvite(inv.split_id)}
+                          className="rounded-full bg-[#0B43E6] px-3.5 py-1 text-[11px] font-bold text-[#FFEB1B] transition hover:bg-[#0834B8] disabled:opacity-60 cursor-pointer"
+                        >
+                          {isBusy ? "Membayar..." : "Bayar Bagianku"}
+                        </button>
+                      )}
+                    </div>
+                  </div>
+                );
+              })}
+              {inviteError && (
+                <p
+                  role="alert"
+                  className="text-[11.5px] font-semibold text-[#DC2626]"
+                >
+                  {inviteError}
+                </p>
+              )}
+            </div>
+          )}
+
           {/* Hero Balance Card */}
           <div className="relative flex min-h-[148px] flex-col justify-between overflow-hidden rounded-[12px] bg-[#0B43E6] px-5 py-4">
             <div className="relative z-10 max-w-[62%]">
