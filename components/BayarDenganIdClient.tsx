@@ -8,7 +8,7 @@ import { BackButton } from "@/components/BackButton";
 import { NominalInput } from "@/components/NominalInput";
 import { NotchedInput } from "@/components/NotchedInput";
 import { ReceiverBadge } from "@/components/ReceiverBadge";
-import { searchUserById } from "@/lib/api";
+import { lookupUser } from "@/lib/api";
 import { createDirectPayment } from "@/lib/backendApi";
 import { formatRupiah } from "@/lib/format";
 import {
@@ -29,7 +29,7 @@ export function BayarDenganIdClient() {
   const [lookupStatus, setLookupStatus] = useState<
     "default" | "loading" | "found" | "notfound"
   >("default");
-  const [amount, setAmount] = useState(12000);
+  const [amount, setAmount] = useState(0);
   const [submitting, setSubmitting] = useState(false);
   const [errorMsg, setErrorMsg] = useState("");
   const requestId = useRef(0);
@@ -47,13 +47,19 @@ export function BayarDenganIdClient() {
     }
 
     setLookupStatus("loading");
-    const found = await searchUserById(trimmed);
-    if (current !== requestId.current) return;
+    try {
+      const found = await lookupUser(trimmed);
+      if (current !== requestId.current) return;
 
-    if (found) {
-      setReceiver({ id: found.id, username: found.username });
-      setLookupStatus("found");
-    } else {
+      if (found) {
+        setReceiver({ id: found.id, username: found.username });
+        setLookupStatus("found");
+      } else {
+        setReceiver(null);
+        setLookupStatus("notfound");
+      }
+    } catch {
+      if (current !== requestId.current) return;
       setReceiver(null);
       setLookupStatus("notfound");
     }

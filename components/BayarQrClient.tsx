@@ -3,7 +3,7 @@
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { BackButton } from "@/components/BackButton";
-import { searchUserById } from "@/lib/api";
+import { lookupUser } from "@/lib/api";
 import { extractQrToken, getAuthToken, resolveQrToken } from "@/lib/qrApi";
 import {
   DEFAULT_RECEIVER,
@@ -58,7 +58,7 @@ async function parseQrReceiver(rawValue: string): Promise<ReceiverInfo> {
   }
 
   if (/^\d+$/.test(trimmed)) {
-    const found = await searchUserById(trimmed);
+    const found = await lookupUser(trimmed);
     if (found) {
       return { id: found.id, username: found.username };
     }

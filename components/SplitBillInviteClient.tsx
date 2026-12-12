@@ -5,7 +5,7 @@ import { useState } from "react";
 import { BackButton } from "@/components/BackButton";
 import { NotchedInput } from "@/components/NotchedInput";
 import { ReceiverBadge } from "@/components/ReceiverBadge";
-import { searchUserById } from "@/lib/api";
+import { lookupUser } from "@/lib/api";
 import { formatShortRupiah } from "@/lib/format";
 import {
   saveSplitBillDraft,
@@ -36,14 +36,26 @@ export function SplitBillInviteClient() {
 
     setAdding(true);
     try {
-      const found = await searchUserById(id);
+      const found = await lookupUser(id);
+      if (!found) {
+        setErrorMsg("Id teman tidak ditemukan.");
+        return;
+      }
+      if (friends.some((f) => f.id === found.id)) {
+        setErrorMsg("Teman dengan ID tersebut sudah ditambahkan.");
+        return;
+      }
       const nextFriend: SplitFriend = {
-        id,
-        username: found?.username ?? `Teman${friends.length + 1}`,
+        id: found.id,
+        username: found.username,
         amount: 10000,
       };
       setFriends((prev) => [...prev, nextFriend]);
       setFriendIdInput("");
+    } catch (err) {
+      setErrorMsg(
+        err instanceof Error ? err.message : "Gagal mencari teman."
+      );
     } finally {
       setAdding(false);
     }
