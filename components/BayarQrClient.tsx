@@ -6,6 +6,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { BackButton } from "@/components/BackButton";
 import { ReceiverBadge } from "@/components/ReceiverBadge";
 import { lookupUser } from "@/lib/api";
+import { formatRupiah } from "@/lib/format";
 import { extractQrToken, getAuthToken, resolveQrToken } from "@/lib/qrApi";
 import { saveQrReceiver, type ReceiverInfo } from "@/lib/paymentStore";
 
@@ -323,6 +324,12 @@ export function BayarQrClient() {
                 id={scanned.receiver.id}
               />
             </div>
+            {typeof scanned.receiver.fixedAmount === "number" &&
+              scanned.receiver.fixedAmount > 0 && (
+                <p className="mt-3 rounded-[10px] bg-[#EEF3FF] px-3 py-2 text-[13px] font-extrabold text-[#0B43E6]">
+                  Nominal: {formatRupiah(scanned.receiver.fixedAmount)}
+                </p>
+              )}
             <p className="mt-4 text-[13px] font-semibold text-[#0B2265]">
               Sesuai &amp; lanjut ke pembayaran?
             </p>

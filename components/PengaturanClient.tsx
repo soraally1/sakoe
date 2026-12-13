@@ -4,11 +4,7 @@ import { useRouter } from "next/navigation";
 import { useState, useSyncExternalStore } from "react";
 import { BackButton } from "@/components/BackButton";
 import { NotchedInput } from "@/components/NotchedInput";
-import {
-  clearSession,
-  getToken,
-  type SessionUser,
-} from "@/lib/auth";
+import { clearSession, type SessionUser } from "@/lib/auth";
 import { apiFetch } from "@/lib/http";
 
 let cachedUserRaw: string | null | undefined;
@@ -51,7 +47,11 @@ export function PengaturanClient() {
   const [showPasswordForm, setShowPasswordForm] = useState(false);
   const [showHelp, setShowHelp] = useState(false);
 
-  const [currentPassword, setCurrentPassword] = useState("");
+  const [resetStep, setResetStep] = useState<"request" | "otp" | "password">(
+    "request"
+  );
+  const [resetOtp, setResetOtp] = useState("");
+  const [otpPreview, setOtpPreview] = useState("");
   const [newPassword, setNewPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
   const [submitting, setSubmitting] = useState(false);
@@ -73,9 +73,60 @@ export function PengaturanClient() {
     }
   };
 
-  const handleChangePassword = async (e: React.FormEvent<HTMLFormElement>) => {
+  const handleRequestResetOtp = async () => {
+    if (!user?.email || submitting) return;
+    setFeedback(null);
+    setSubmitting(true);
+    try {
+      const res = await apiFetch<{ otp_preview?: string }>(
+        "/api/auth/reset-password/request",
+        {
+          method: "POST",
+          body: { email: user.email },
+        }
+      );
+      setOtpPreview(res.otp_preview ?? "");
+      setResetOtp("");
+      setResetStep("otp");
+    } catch (err) {
+      setFeedback({
+        type: "error",
+        text:
+          err instanceof Error
+            ? err.message
+            : "Gagal mengirim email persetujuan ubah password.",
+      });
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  const handleVerifyResetOtp = async (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
-    if (submitting) return;
+    if (!user?.email || submitting) return;
+    setFeedback(null);
+    setSubmitting(true);
+    try {
+      await apiFetch("/api/auth/reset-password/verify", {
+        method: "POST",
+        body: { email: user.email, otp: resetOtp.trim() },
+      });
+      setResetStep("password");
+    } catch (err) {
+      setFeedback({
+        type: "error",
+        text: err instanceof Error ? err.message : "Kode OTP Tidak Sesuai",
+      });
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  const handleConfirmResetPassword = async (
+    e: React.FormEvent<HTMLFormElement>
+  ) => {
+    e.preventDefault();
+    if (!user?.email || submitting) return;
     setFeedback(null);
 
     if (newPassword.length < 8) {
@@ -92,25 +143,21 @@ export function PengaturanClient() {
 
     setSubmitting(true);
     try {
-      await apiFetch("/api/auth/change-password", {
+      await apiFetch("/api/auth/reset-password/confirm", {
         method: "POST",
-        token: getToken(),
         body: {
-          current_password: currentPassword,
+          email: user.email,
+          otp: resetOtp.trim(),
           new_password: newPassword,
         },
       });
-      setCurrentPassword("");
-      setNewPassword("");
-      setConfirmPassword("");
-      setFeedback({ type: "success", text: "Password berhasil diperbarui." });
+      router.replace("/");
     } catch (err) {
       setFeedback({
         type: "error",
         text:
           err instanceof Error ? err.message : "Gagal mengganti password.",
       });
-    } finally {
       setSubmitting(false);
     }
   };
@@ -177,59 +224,132 @@ export function PengaturanClient() {
         </button>
 
         {showPasswordForm && (
-          <form
-            onSubmit={handleChangePassword}
-            className="flex flex-col gap-3.5 rounded-[14px] bg-[#F4F7FC] p-4"
-          >
-            <NotchedInput
-              id="current-password"
-              name="currentPassword"
-              label="Password Saat Ini"
-              isPassword
-              required
-              value={currentPassword}
-              onChange={(e) => setCurrentPassword(e.target.value)}
-            />
-            <NotchedInput
-              id="new-password"
-              name="newPassword"
-              label="Password Baru"
-              isPassword
-              minLength={8}
-              required
-              value={newPassword}
-              onChange={(e) => setNewPassword(e.target.value)}
-            />
-            <NotchedInput
-              id="confirm-new-password"
-              name="confirmPassword"
-              label="Konfirmasi Password Baru"
-              isPassword
-              minLength={8}
-              required
-              value={confirmPassword}
-              onChange={(e) => setConfirmPassword(e.target.value)}
-            />
-            {feedback && (
-              <p
-                role="alert"
-                className={`text-[12px] font-semibold ${
-                  feedback.type === "error"
-                    ? "text-[#DC2626]"
-                    : "text-[#16A34A]"
-                }`}
-              >
-                {feedback.text}
-              </p>
+          <div className="flex flex-col gap-3.5 rounded-[14px] bg-[#F4F7FC] p-4">
+            {resetStep === "request" && (
+              <>
+                <p className="text-[12.5px] text-[#475569]">
+                  Kami akan mengirim kode OTP persetujuan ubah password ke email{" "}
+                  <span className="font-bold text-[#0B43E6]">
+                    {user?.email}
+                  </span>
+                  .
+                </p>
+                {feedback && (
+                  <p
+                    role="alert"
+                    className="text-[12px] font-semibold text-[#DC2626]"
+                  >
+                    {feedback.text}
+                  </p>
+                )}
+                <button
+                  type="button"
+                  disabled={submitting}
+                  onClick={() => void handleRequestResetOtp()}
+                  className="h-10 rounded-full bg-[#0B43E6] text-[13px] font-bold text-[#FFEB1B] transition hover:bg-[#0834B8] disabled:opacity-50 cursor-pointer"
+                >
+                  {submitting ? "Mengirim OTP..." : "Kirim Kode OTP ke Email"}
+                </button>
+              </>
             )}
-            <button
-              type="submit"
-              disabled={submitting}
-              className="h-10 rounded-full bg-[#0B43E6] text-[13px] font-bold text-[#FFEB1B] transition hover:bg-[#0834B8] disabled:opacity-50 cursor-pointer"
-            >
-              {submitting ? "Menyimpan..." : "Simpan Password"}
-            </button>
-          </form>
+
+            {resetStep === "otp" && (
+              <form
+                onSubmit={handleVerifyResetOtp}
+                className="flex flex-col gap-3"
+              >
+                <p className="text-[12px] text-[#475569]">
+                  Masukkan kode OTP 6 digit yang dikirim ke{" "}
+                  <span className="font-bold text-[#0B43E6]">
+                    {user?.email}
+                  </span>
+                  .
+                </p>
+                {otpPreview && (
+                  <p className="rounded-[10px] bg-white px-3 py-1.5 text-center text-[12px] font-bold text-[#0B43E6]">
+                    Kode OTP:{" "}
+                    <span className="tracking-widest">{otpPreview}</span>
+                  </p>
+                )}
+                <NotchedInput
+                  id="pengaturan-otp"
+                  name="resetOtp"
+                  label="Kode OTP"
+                  inputMode="numeric"
+                  maxLength={6}
+                  required
+                  value={resetOtp}
+                  onChange={(e) => setResetOtp(e.target.value)}
+                />
+                {feedback && (
+                  <p
+                    role="alert"
+                    className="text-[12px] font-semibold text-[#DC2626]"
+                  >
+                    {feedback.text}
+                  </p>
+                )}
+                <button
+                  type="submit"
+                  disabled={submitting}
+                  className="h-10 rounded-full bg-[#0B43E6] text-[13px] font-bold text-[#FFEB1B] transition hover:bg-[#0834B8] disabled:opacity-50 cursor-pointer"
+                >
+                  {submitting ? "Memverifikasi..." : "Verifikasi OTP"}
+                </button>
+                <button
+                  type="button"
+                  disabled={submitting}
+                  onClick={() => void handleRequestResetOtp()}
+                  className="text-left text-[11.5px] font-bold text-[#0B43E6] hover:underline cursor-pointer"
+                >
+                  Kirim Ulang OTP
+                </button>
+              </form>
+            )}
+
+            {resetStep === "password" && (
+              <form
+                onSubmit={handleConfirmResetPassword}
+                className="flex flex-col gap-3.5"
+              >
+                <NotchedInput
+                  id="new-password"
+                  name="newPassword"
+                  label="Password Baru"
+                  isPassword
+                  minLength={8}
+                  required
+                  value={newPassword}
+                  onChange={(e) => setNewPassword(e.target.value)}
+                />
+                <NotchedInput
+                  id="confirm-new-password"
+                  name="confirmPassword"
+                  label="Konfirmasi Password Baru"
+                  isPassword
+                  minLength={8}
+                  required
+                  value={confirmPassword}
+                  onChange={(e) => setConfirmPassword(e.target.value)}
+                />
+                {feedback && (
+                  <p
+                    role="alert"
+                    className="text-[12px] font-semibold text-[#DC2626]"
+                  >
+                    {feedback.text}
+                  </p>
+                )}
+                <button
+                  type="submit"
+                  disabled={submitting}
+                  className="h-10 rounded-full bg-[#0B43E6] text-[13px] font-bold text-[#FFEB1B] transition hover:bg-[#0834B8] disabled:opacity-50 cursor-pointer"
+                >
+                  {submitting ? "Menyimpan..." : "Simpan Password Baru"}
+                </button>
+              </form>
+            )}
+          </div>
         )}
 
         <button

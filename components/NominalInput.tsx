@@ -4,6 +4,7 @@ interface NominalInputProps {
   id?: string;
   value: number;
   onChange: (nextValue: number) => void;
+  readOnly?: boolean;
   className?: string;
   label?: string;
 }
@@ -12,6 +13,7 @@ export function NominalInput({
   id = "nominal-pembayaran",
   value,
   onChange,
+  readOnly = false,
   className = "",
   label = "Nominal pembayaran",
 }: NominalInputProps) {
@@ -45,7 +47,10 @@ export function NominalInput({
         autoComplete="off"
         aria-label={label}
         value={formatted}
-        onChange={(e) => handleChange(e.target.value)}
+        readOnly={readOnly}
+        onChange={(e) => {
+          if (!readOnly) handleChange(e.target.value);
+        }}
         style={{ width: `${Math.max(formatted.length, 1)}ch` }}
         className="min-w-[1ch] max-w-[9ch] bg-transparent text-right text-[40px] sm:text-[44px] leading-none font-extrabold tracking-tight text-[#0B43E6] focus:outline-none focus:underline decoration-[#0B43E6]/35 underline-offset-4"
       />

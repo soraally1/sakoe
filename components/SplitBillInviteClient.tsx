@@ -48,7 +48,7 @@ export function SplitBillInviteClient() {
       const nextFriend: SplitFriend = {
         id: found.id,
         username: found.username,
-        amount: 10000,
+        amount: 0,
       };
       setFriends((prev) => [...prev, nextFriend]);
       setFriendIdInput("");
