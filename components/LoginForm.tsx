@@ -6,13 +6,22 @@ import { useRef, useState } from "react";
 import { NotchedInput } from "@/components/NotchedInput";
 import { SakoeLogo } from "@/components/SakoeLogo";
 import { login, saveSession } from "@/lib/auth";
+import { apiFetch } from "@/lib/http";
+
+type ResetStep = "email" | "otp" | "password" | "done";
 
 export function LoginForm() {
   const router = useRouter();
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [resetEmail, setResetEmail] = useState("");
-  const [resetSent, setResetSent] = useState(false);
+  const [resetStep, setResetStep] = useState<ResetStep>("email");
+  const [resetOtp, setResetOtp] = useState("");
+  const [otpPreview, setOtpPreview] = useState("");
+  const [resetNewPassword, setResetNewPassword] = useState("");
+  const [resetConfirmPassword, setResetConfirmPassword] = useState("");
+  const [resetBusy, setResetBusy] = useState(false);
+  const [resetError, setResetError] = useState("");
   const [submitting, setSubmitting] = useState(false);
   const [errorMsg, setErrorMsg] = useState("");
   const resetDialogRef = useRef<HTMLDialogElement>(null);
@@ -37,7 +46,12 @@ export function LoginForm() {
 
   const openResetDialog = () => {
     setResetEmail(email);
-    setResetSent(false);
+    setResetStep("email");
+    setResetOtp("");
+    setOtpPreview("");
+    setResetNewPassword("");
+    setResetConfirmPassword("");
+    setResetError("");
     resetDialogRef.current?.showModal();
   };
 
@@ -45,10 +59,88 @@ export function LoginForm() {
     resetDialogRef.current?.close();
   };
 
-  const handleResetSubmit = (e: React.FormEvent<HTMLFormElement>) => {
+  const handleRequestOtp = async (e?: React.FormEvent<HTMLFormElement>) => {
+    e?.preventDefault();
+    if (resetBusy) return;
+    setResetError("");
+    setResetBusy(true);
+    try {
+      const res = await apiFetch<{ otp_preview?: string }>(
+        "/api/auth/reset-password/request",
+        {
+          method: "POST",
+          body: { email: resetEmail.trim().toLowerCase() },
+        }
+      );
+      setOtpPreview(res.otp_preview ?? "");
+      setResetOtp("");
+      setResetStep("otp");
+    } catch (err) {
+      setResetError(
+        err instanceof Error
+          ? err.message
+          : "Email tidak terdaftar pada akun manapun."
+      );
+    } finally {
+      setResetBusy(false);
+    }
+  };
+
+  const handleVerifyOtp = async (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
-    if (!e.currentTarget.checkValidity()) return;
-    setResetSent(true);
+    if (resetBusy) return;
+    setResetError("");
+    setResetBusy(true);
+    try {
+      await apiFetch("/api/auth/reset-password/verify", {
+        method: "POST",
+        body: {
+          email: resetEmail.trim().toLowerCase(),
+          otp: resetOtp.trim(),
+        },
+      });
+      setResetStep("password");
+    } catch (err) {
+      setResetError(
+        err instanceof Error ? err.message : "Kode OTP Tidak Sesuai"
+      );
+    } finally {
+      setResetBusy(false);
+    }
+  };
+
+  const handleConfirmReset = async (e: React.FormEvent<HTMLFormElement>) => {
+    e.preventDefault();
+    if (resetBusy) return;
+    setResetError("");
+
+    if (resetNewPassword.length < 8) {
+      setResetError("Password baru minimal 8 karakter.");
+      return;
+    }
+    if (resetNewPassword !== resetConfirmPassword) {
+      setResetError("Password & Confirm Password tidak sesuai.");
+      return;
+    }
+
+    setResetBusy(true);
+    try {
+      await apiFetch("/api/auth/reset-password/confirm", {
+        method: "POST",
+        body: {
+          email: resetEmail.trim().toLowerCase(),
+          otp: resetOtp.trim(),
+          new_password: resetNewPassword,
+        },
+      });
+      setResetStep("done");
+    } catch (err) {
+      setResetError(
+        err instanceof Error ? err.message : "Gagal menyimpan password baru."
+      );
+    } finally {
+      setResetBusy(false);
+    }
   };
 
   return (
@@ -152,25 +244,27 @@ export function LoginForm() {
           </button>
         </div>
 
-        {resetSent ? (
+        {resetStep === "done" && (
           <div className="mt-4 space-y-4">
             <p className="text-[13.5px] leading-relaxed text-[#0B2265]">
-              Tautan reset password telah dikirim ke{" "}
+              Password baru untuk{" "}
               <span className="font-bold text-[#0B43E6]">{resetEmail}</span>{" "}
-              (simulasi UI).
+              berhasil disimpan. Silakan login kembali.
             </p>
             <button
               type="button"
               onClick={closeResetDialog}
               className="w-full h-11 rounded-full bg-[#0B43E6] text-[14px] font-bold text-[#FFEB1B] hover:bg-[#0834B8] cursor-pointer"
             >
-              Selesai
+              Kembali ke Login
             </button>
           </div>
-        ) : (
-          <form onSubmit={handleResetSubmit} className="mt-5 space-y-4">
+        )}
+
+        {resetStep === "email" && (
+          <form onSubmit={handleRequestOtp} className="mt-5 space-y-4">
             <p className="text-[13px] leading-relaxed text-[#475569]">
-              Masukkan email terdaftar untuk menerima tautan reset password.
+              Masukkan email yang terkait dengan akun untuk menerima kode OTP.
             </p>
             <NotchedInput
               id="reset-email"
@@ -185,11 +279,123 @@ export function LoginForm() {
               onChange={(e) => setResetEmail(e.target.value)}
               defaultErrorText="Masukkan alamat email yang valid."
             />
+            {resetError && (
+              <p
+                role="alert"
+                className="text-[12px] font-semibold text-[#DC2626]"
+              >
+                {resetError}
+              </p>
+            )}
             <button
               type="submit"
-              className="w-full h-11 rounded-full bg-[#0B43E6] text-[14px] font-bold text-[#FFEB1B] hover:bg-[#0834B8] cursor-pointer"
+              disabled={resetBusy}
+              className="w-full h-11 rounded-full bg-[#0B43E6] text-[14px] font-bold text-[#FFEB1B] hover:bg-[#0834B8] disabled:opacity-50 cursor-pointer"
             >
-              Kirim Tautan Reset
+              {resetBusy ? "Mengirim OTP..." : "Kirim Kode OTP"}
+            </button>
+          </form>
+        )}
+
+        {resetStep === "otp" && (
+          <form onSubmit={handleVerifyOtp} className="mt-5 space-y-4">
+            <p className="text-[12.5px] leading-relaxed text-[#475569]">
+              Masukkan kode OTP 6 digit untuk{" "}
+              <span className="font-bold text-[#0B43E6]">{resetEmail}</span>{" "}
+              (berlaku 5 menit).
+            </p>
+            {otpPreview && (
+              <p className="rounded-[10px] bg-[#EEF3FF] px-3 py-2 text-center text-[12px] font-bold text-[#0B43E6]">
+                Kode OTP: <span className="tracking-widest">{otpPreview}</span>
+              </p>
+            )}
+            <NotchedInput
+              id="reset-otp"
+              name="resetOtp"
+              label="Kode OTP"
+              inputMode="numeric"
+              maxLength={6}
+              required
+              value={resetOtp}
+              onChange={(e) => setResetOtp(e.target.value)}
+            />
+            {resetError && (
+              <p
+                role="alert"
+                className="text-[12px] font-semibold text-[#DC2626]"
+              >
+                {resetError}
+              </p>
+            )}
+            <button
+              type="submit"
+              disabled={resetBusy}
+              className="w-full h-11 rounded-full bg-[#0B43E6] text-[14px] font-bold text-[#FFEB1B] hover:bg-[#0834B8] disabled:opacity-50 cursor-pointer"
+            >
+              {resetBusy ? "Memverifikasi..." : "Verifikasi OTP"}
+            </button>
+            <div className="flex items-center justify-between text-[11.5px] font-bold text-[#0B43E6]">
+              <button
+                type="button"
+                disabled={resetBusy}
+                onClick={() => void handleRequestOtp()}
+                className="hover:underline cursor-pointer"
+              >
+                Kirim Ulang OTP
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setResetError("");
+                  setResetStep("email");
+                }}
+                className="hover:underline cursor-pointer"
+              >
+                Ganti Email
+              </button>
+            </div>
+          </form>
+        )}
+
+        {resetStep === "password" && (
+          <form onSubmit={handleConfirmReset} className="mt-5 space-y-4">
+            <p className="text-[12.5px] leading-relaxed text-[#475569]">
+              Masukkan password baru untuk akun kamu.
+            </p>
+            <NotchedInput
+              id="reset-new-password"
+              name="resetNewPassword"
+              label="New Password"
+              isPassword
+              minLength={8}
+              required
+              value={resetNewPassword}
+              onChange={(e) => setResetNewPassword(e.target.value)}
+            />
+            <NotchedInput
+              id="reset-confirm-password"
+              name="resetConfirmPassword"
+              label="Confirm Password"
+              isPassword
+              minLength={8}
+              required
+              value={resetConfirmPassword}
+              onChange={(e) => setResetConfirmPassword(e.target.value)}
+            />
+            {resetError && (
+              <p
+                role="alert"
+                className="text-[12px] font-semibold text-[#DC2626]"
+              >
+                {resetError}
+              </p>
+            )}
+            <button
+              type="submit"
+              disabled={resetBusy}
+              className="w-full h-11 rounded-full bg-[#0B43E6] text-[14px] font-bold text-[#FFEB1B] hover:bg-[#0834B8] disabled:opacity-50 cursor-pointer"
+            >
+              {resetBusy ? "Menyimpan..." : "Simpan Password Baru"}
             </button>
           </form>
         )}

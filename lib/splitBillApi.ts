@@ -56,12 +56,56 @@ export async function fetchPendingSplitInvites(): Promise<SplitBillInvite[]> {
   return data.invites ?? [];
 }
 
+export interface SplitBillDetail {
+  split_id: string;
+  host_id: string;
+  receiver_id: string;
+  total_amount: number;
+  status: string;
+  confirmed_at?: string | null;
+  created_at: string;
+  participants: Array<{
+    participant_id: string;
+    user_id: string;
+    username: string;
+    invite_status: "PENDING" | "ACCEPTED" | "DECLINED";
+    amount: number;
+    pay_status: "UNPAID" | "PAID" | "FAILED";
+    transaction_id?: string;
+  }>;
+}
+
+export async function fetchSplitBillDetail(
+  splitId: string
+): Promise<SplitBillDetail | null> {
+  const token = getAuthToken();
+  if (!token) return null;
+
+  const res = await fetch(
+    `${API_BASE}/api/split-bills/${encodeURIComponent(splitId)}`,
+    {
+      method: "GET",
+      headers: { Authorization: `Bearer ${token}` },
+      cache: "no-store",
+    }
+  );
+  if (!res.ok) return null;
+  const data = (await res.json()) as { split_bill?: SplitBillDetail };
+  return data.split_bill ?? null;
+}
+
 export async function respondSplitInvite(
   splitId: string,
-  inviteStatus: "ACCEPTED" | "DECLINED"
+  inviteStatus: "ACCEPTED" | "DECLINED",
+  amount?: number
 ): Promise<void> {
   const token = getAuthToken();
   if (!token) throw new Error("Silakan login terlebih dahulu.");
+
+  const body: Record<string, unknown> = { invite_status: inviteStatus };
+  if (typeof amount === "number" && amount > 0) {
+    body.amount = amount;
+  }
 
   const res = await fetch(
     `${API_BASE}/api/split-bills/${encodeURIComponent(splitId)}/respond`,
@@ -71,7 +115,7 @@ export async function respondSplitInvite(
         "Content-Type": "application/json",
         Authorization: `Bearer ${token}`,
       },
-      body: JSON.stringify({ invite_status: inviteStatus }),
+      body: JSON.stringify(body),
     }
   );
   if (!res.ok) {
