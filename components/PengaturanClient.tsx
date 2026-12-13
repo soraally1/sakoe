@@ -4,19 +4,38 @@ import { useRouter } from "next/navigation";
 import { useState, useSyncExternalStore } from "react";
 import { BackButton } from "@/components/BackButton";
 import { NotchedInput } from "@/components/NotchedInput";
-import { clearSession, getSessionUser, getToken } from "@/lib/auth";
+import {
+  clearSession,
+  getToken,
+  type SessionUser,
+} from "@/lib/auth";
 import { apiFetch } from "@/lib/http";
+
+let cachedUserRaw: string | null | undefined;
+let cachedUser: SessionUser | null = null;
 
 function subscribeAuth(callback: () => void) {
   window.addEventListener("storage", callback);
   return () => window.removeEventListener("storage", callback);
 }
 
-function getUserSnapshot() {
-  return getSessionUser();
+function getUserSnapshot(): SessionUser | null {
+  const raw = window.localStorage.getItem("sakoe_user");
+  if (raw === cachedUserRaw) return cachedUser;
+  cachedUserRaw = raw;
+  if (!raw) {
+    cachedUser = null;
+    return null;
+  }
+  try {
+    cachedUser = JSON.parse(raw) as SessionUser;
+  } catch {
+    cachedUser = null;
+  }
+  return cachedUser;
 }
 
-function getUserServerSnapshot() {
+function getUserServerSnapshot(): SessionUser | null {
   return null;
 }
 
