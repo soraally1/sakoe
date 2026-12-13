@@ -214,9 +214,9 @@ export function DashboardClient() {
             </Link>
           )}
           <Link
-            href="/login"
-            aria-label="Halaman Login"
-            title="Masuk / Ganti Akun"
+            href="/pengaturan"
+            aria-label="Pengaturan Akun"
+            title="Pengaturan Akun"
             className="flex h-9 w-9 items-center justify-center rounded-full text-[#0B43E6] transition hover:bg-[#EEF3FF] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#0B43E6]"
           >
             <svg
@@ -292,11 +292,13 @@ export function DashboardClient() {
                             type="button"
                             disabled={isBusy}
                             onClick={() =>
-                              handleRespondInvite(inv.split_id, "ACCEPTED")
+                              router.push(
+                                `/split-bill/peserta?split_id=${encodeURIComponent(inv.split_id)}`
+                              )
                             }
                             className="rounded-full bg-[#0B43E6] px-3.5 py-1 text-[11px] font-bold text-[#FFEB1B] transition hover:bg-[#0834B8] disabled:opacity-60 cursor-pointer"
                           >
-                            {isBusy ? "Memproses..." : "Terima"}
+                            Terima
                           </button>
                           <button
                             type="button"

@@ -35,8 +35,8 @@ export interface BackendPayment {
   direction?: "SENT" | "RECEIVED";
 }
 
-const UUID_REGEX =
-  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const ID_OR_NUMBER_REGEX =
+  /^([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}|\d+)$/i;
 
 async function readErrorMessage(res: Response, fallback: string): Promise<string> {
   try {
@@ -130,7 +130,7 @@ export async function createDirectPayment(input: {
     note: input.note ?? "",
   };
 
-  if (UUID_REGEX.test(trimmed)) {
+  if (ID_OR_NUMBER_REGEX.test(trimmed)) {
     body.receiver_id = trimmed;
   } else if (trimmed.includes("@")) {
     body.email = trimmed.toLowerCase();

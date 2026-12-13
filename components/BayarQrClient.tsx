@@ -1,15 +1,13 @@
 "use client";
 
+import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { BackButton } from "@/components/BackButton";
+import { ReceiverBadge } from "@/components/ReceiverBadge";
 import { lookupUser } from "@/lib/api";
 import { extractQrToken, getAuthToken, resolveQrToken } from "@/lib/qrApi";
-import {
-  DEFAULT_RECEIVER,
-  saveQrReceiver,
-  type ReceiverInfo,
-} from "@/lib/paymentStore";
+import { saveQrReceiver, type ReceiverInfo } from "@/lib/paymentStore";
 
 interface BarcodeDetection {
   rawValue?: string;
@@ -23,56 +21,82 @@ type BarcodeDetectorCtor = new (options?: {
   formats?: string[];
 }) => BarcodeDetectorInstance;
 
-async function parseQrReceiver(rawValue: string): Promise<ReceiverInfo> {
+interface ScannedResult {
+  receiver: ReceiverInfo;
+  kind: "USER" | "SPLIT_BILL";
+}
+
+async function parseQrPayload(rawValue: string): Promise<ScannedResult | null> {
   const trimmed = rawValue.trim();
-  if (!trimmed) return DEFAULT_RECEIVER;
+  if (!trimmed) return null;
 
   const qrToken = extractQrToken(trimmed);
-  if (qrToken) {
-    if (getAuthToken()) {
-      try {
-        const resolved = await resolveQrToken(qrToken);
-        return {
+  if (qrToken && getAuthToken()) {
+    try {
+      const resolved = await resolveQrToken(qrToken);
+      const isSplit =
+        resolved.type === "SPLIT_BILL" ||
+        (resolved.type as string) === "SPLIT";
+      return {
+        receiver: {
           id: resolved.owner_id,
-          username: resolved.owner_username || DEFAULT_RECEIVER.username,
+          username: resolved.owner_username || "Penerima",
           qrToken: resolved.token,
           fixedAmount: resolved.amount ?? null,
-        };
-      } catch {
-        // Keep token attached so /bayar/nominal can still attempt or report cleanly
-      }
+        },
+        kind: isSplit ? "SPLIT_BILL" : "USER",
+      };
+    } catch {
+      return null;
     }
-    return {
-      ...DEFAULT_RECEIVER,
-      qrToken,
-    };
   }
 
   try {
-    const parsed = JSON.parse(trimmed) as Partial<ReceiverInfo>;
+    const parsed = JSON.parse(trimmed) as {
+      id?: string;
+      username?: string;
+      type?: string;
+    };
     if (parsed.id && parsed.username) {
-      return { id: String(parsed.id), username: String(parsed.username) };
+      return {
+        receiver: { id: String(parsed.id), username: String(parsed.username) },
+        kind: parsed.type === "SPLIT_BILL" ? "SPLIT_BILL" : "USER",
+      };
     }
   } catch {
-    // Plain text / numeric ID QR payload
+    // Plain text / Sakoe ID payload
   }
 
-  if (/^\d+$/.test(trimmed)) {
-    const found = await lookupUser(trimmed);
-    if (found) {
-      return { id: found.id, username: found.username };
+  if (/^([0-9a-f-]{36}|\d{6,20})$/i.test(trimmed)) {
+    try {
+      const found = await lookupUser(trimmed);
+      if (found) {
+        return {
+          receiver: { id: found.id, username: found.username },
+          kind: "USER",
+        };
+      }
+    } catch {
+      return null;
     }
-    return { id: trimmed, username: DEFAULT_RECEIVER.username };
   }
 
-  return DEFAULT_RECEIVER;
+  return null;
 }
 
 export function BayarQrClient() {
   const router = useRouter();
   const videoRef = useRef<HTMLVideoElement>(null);
   const streamRef = useRef<MediaStream | null>(null);
+  const pausedRef = useRef(false);
   const [cameraReady, setCameraReady] = useState(false);
+  const [invalidPopup, setInvalidPopup] = useState(false);
+  const [scanned, setScanned] = useState<ScannedResult | null>(null);
+
+  const stopCamera = useCallback(() => {
+    streamRef.current?.getTracks().forEach((track) => track.stop());
+    streamRef.current = null;
+  }, []);
 
   useEffect(() => {
     if (
@@ -108,18 +132,27 @@ export function BayarQrClient() {
         try {
           const detector = new Detector({ formats: ["qr_code"] });
           scanTimer = setInterval(async () => {
-            if (cancelled || detecting || video.readyState < 2) return;
+            if (
+              cancelled ||
+              detecting ||
+              pausedRef.current ||
+              video.readyState < 2
+            ) {
+              return;
+            }
             detecting = true;
             try {
               const codes = await detector.detect(video);
               const raw = codes[0]?.rawValue;
-              if (raw && !cancelled) {
-                cancelled = true;
-                if (scanTimer) clearInterval(scanTimer);
-                const receiver = await parseQrReceiver(raw);
-                streamRef.current?.getTracks().forEach((t) => t.stop());
-                saveQrReceiver(receiver);
-                router.push("/bayar/nominal");
+              if (raw && !cancelled && !pausedRef.current) {
+                pausedRef.current = true;
+                const result = await parseQrPayload(raw);
+                if (cancelled) return;
+                if (!result) {
+                  setInvalidPopup(true);
+                } else {
+                  setScanned(result);
+                }
               }
             } catch {
               // Ignore transient frame detection errors
@@ -138,21 +171,66 @@ export function BayarQrClient() {
     return () => {
       cancelled = true;
       if (scanTimer) clearInterval(scanTimer);
-      streamRef.current?.getTracks().forEach((track) => track.stop());
-      streamRef.current = null;
+      stopCamera();
     };
-  }, [router]);
+  }, [stopCamera]);
 
-  const handleCapture = () => {
-    streamRef.current?.getTracks().forEach((track) => track.stop());
-    streamRef.current = null;
-    saveQrReceiver(DEFAULT_RECEIVER);
-    router.push("/bayar/nominal");
+  const handleCapture = async () => {
+    const video = videoRef.current;
+    const Detector = (
+      window as unknown as { BarcodeDetector?: BarcodeDetectorCtor }
+    ).BarcodeDetector;
+
+    if (video && Detector && video.readyState >= 2) {
+      try {
+        const detector = new Detector({ formats: ["qr_code"] });
+        const codes = await detector.detect(video);
+        const raw = codes[0]?.rawValue;
+        if (raw) {
+          pausedRef.current = true;
+          const result = await parseQrPayload(raw);
+          if (result) {
+            setScanned(result);
+            return;
+          }
+        }
+      } catch {
+        // Fall through to invalid popup
+      }
+    }
+
+    pausedRef.current = true;
+    setInvalidPopup(true);
+  };
+
+  const handleRetryScan = () => {
+    setInvalidPopup(false);
+    setScanned(null);
+    pausedRef.current = false;
+  };
+
+  const handleProceedPayment = () => {
+    if (!scanned) return;
+    stopCamera();
+    saveQrReceiver(scanned.receiver);
+    if (scanned.kind === "SPLIT_BILL") {
+      router.push("/split-bill");
+    } else {
+      router.push("/bayar/nominal");
+    }
   };
 
   return (
-    <main className="flex-1 flex flex-col px-6 sm:px-7 pt-6 pb-8">
-      <BackButton fallbackHref="/" />
+    <main className="relative flex-1 flex flex-col px-6 sm:px-7 pt-6 pb-8">
+      <div className="flex items-center justify-between">
+        <BackButton fallbackHref="/" />
+        <Link
+          href="/bayar/qr/buat"
+          className="rounded-full border-2 border-[#0B43E6] px-4 py-1 text-[12px] font-bold text-[#0B43E6] transition hover:bg-[#EEF3FF]"
+        >
+          Buat QR
+        </Link>
+      </div>
 
       <h1 className="mt-7 text-[26px] leading-[1.12] font-extrabold tracking-tight text-[#0B43E6]">
         Scan QR
@@ -200,6 +278,73 @@ export function BayarQrClient() {
           <span className="h-4 w-4 rounded-full bg-[#0B43E6]" />
         </button>
       </div>
+
+      {/* Pop-up: QR tidak valid, coba lagi */}
+      {invalidPopup && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 px-6"
+        >
+          <div className="w-full max-w-[320px] rounded-[20px] border-2 border-[#0B43E6] bg-white p-5 text-center shadow-xl">
+            <p className="text-[16px] font-extrabold text-[#DC2626]">
+              QR tidak valid, coba lagi
+            </p>
+            <p className="mt-1.5 text-[12.5px] text-[#475569]">
+              Pastikan kode QR Sakoe terlihat jelas di dalam kotak kamera.
+            </p>
+            <button
+              type="button"
+              onClick={handleRetryScan}
+              className="mt-4 h-10 w-full rounded-full bg-[#0B43E6] text-[13px] font-bold text-[#FFEB1B] transition hover:bg-[#0834B8] cursor-pointer"
+            >
+              Coba Lagi
+            </button>
+          </div>
+        </div>
+      )}
+
+      {/* Pop-up: Output ID User + Username tujuan -> Sesuai & lanjut ke pembayaran? */}
+      {scanned && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 px-6"
+        >
+          <div className="w-full max-w-[330px] rounded-[20px] border-2 border-[#0B43E6] bg-white p-5 shadow-xl">
+            <p className="text-[12px] font-bold uppercase tracking-wide text-[#0B43E6]">
+              {scanned.kind === "SPLIT_BILL"
+                ? "QR Split Bill Terdeteksi"
+                : "QR Pembayaran Terdeteksi"}
+            </p>
+            <div className="mt-3">
+              <ReceiverBadge
+                username={scanned.receiver.username}
+                id={scanned.receiver.id}
+              />
+            </div>
+            <p className="mt-4 text-[13px] font-semibold text-[#0B2265]">
+              Sesuai &amp; lanjut ke pembayaran?
+            </p>
+            <div className="mt-4 flex gap-2.5">
+              <button
+                type="button"
+                onClick={handleRetryScan}
+                className="h-10 flex-1 rounded-full border-2 border-[#0B43E6] bg-white text-[12.5px] font-bold text-[#0B43E6] transition hover:bg-[#EEF3FF] cursor-pointer"
+              >
+                Scan Ulang
+              </button>
+              <button
+                type="button"
+                onClick={handleProceedPayment}
+                className="h-10 flex-1 rounded-full bg-[#0B43E6] text-[12.5px] font-bold text-[#FFEB1B] transition hover:bg-[#0834B8] cursor-pointer"
+              >
+                Lanjut
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </main>
   );
 }
