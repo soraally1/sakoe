@@ -90,6 +90,7 @@ export function SplitBillConfirmClient() {
         await createSplitBill({
           receiverId: receiver.id,
           receiverUsername: receiver.username,
+          totalAmount,
           participants: friends,
           confirmNow: false,
         });

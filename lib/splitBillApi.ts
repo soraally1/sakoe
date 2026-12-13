@@ -163,6 +163,7 @@ export async function paySplitShare(splitId: string): Promise<{
 export async function createSplitBill(input: {
   receiverId: string;
   receiverUsername: string;
+  totalAmount?: number;
   participants: Array<{ id: string; username: string; amount: number }>;
   confirmNow?: boolean;
   note?: string;
@@ -173,7 +174,7 @@ export async function createSplitBill(input: {
   }
 
   const body: Record<string, unknown> = {
-    confirm_now: input.confirmNow ?? true,
+    confirm_now: input.confirmNow ?? false,
     note: input.note ?? "",
     participants: input.participants.map((p): SplitBillParticipantInput =>
       ID_OR_NUMBER_REGEX.test(p.id)
@@ -181,6 +182,9 @@ export async function createSplitBill(input: {
         : { username: p.username, amount: p.amount }
     ),
   };
+  if (typeof input.totalAmount === "number" && input.totalAmount > 0) {
+    body.total_amount = input.totalAmount;
+  }
 
   if (ID_OR_NUMBER_REGEX.test(input.receiverId)) {
     body.receiver_id = input.receiverId;

@@ -1,17 +1,18 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { BackButton } from "@/components/BackButton";
 import { NominalInput } from "@/components/NominalInput";
 import { ReceiverBadge } from "@/components/ReceiverBadge";
 import { formatRupiah } from "@/lib/format";
 import {
   recordPayment,
+  saveQrReceiver,
   usePaymentState,
   useQrReceiver,
 } from "@/lib/paymentStore";
-import { getAuthToken, payWithQrToken } from "@/lib/qrApi";
+import { getAuthToken, payWithQrToken, resolveQrToken } from "@/lib/qrApi";
 
 export function BayarNominalClient() {
   const router = useRouter();
@@ -21,7 +22,34 @@ export function BayarNominalClient() {
   const [submitting, setSubmitting] = useState(false);
   const [errorMsg, setErrorMsg] = useState("");
 
-  const amount = customAmount ?? receiver.fixedAmount ?? 0;
+  useEffect(() => {
+    if (!receiver.qrToken || receiver.fixedAmount || !getAuthToken()) return;
+    let cancelled = false;
+    resolveQrToken(receiver.qrToken)
+      .then((resolved) => {
+        if (cancelled) return;
+        if (typeof resolved.amount === "number" && resolved.amount > 0) {
+          saveQrReceiver({
+            ...receiver,
+            id: resolved.owner_id,
+            username: resolved.owner_username || receiver.username,
+            fixedAmount: resolved.amount,
+          });
+        }
+      })
+      .catch(() => {
+        // Ignore if static QR or network issue
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [receiver]);
+
+  const isDynamicQr =
+    typeof receiver.fixedAmount === "number" && receiver.fixedAmount > 0;
+  const amount = isDynamicQr
+    ? receiver.fixedAmount!
+    : (customAmount ?? 0);
 
   const handleSubmit = async (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
@@ -93,12 +121,19 @@ export function BayarNominalClient() {
         <NominalInput
           id="bayar-qr-nominal"
           value={amount}
+          readOnly={isDynamicQr}
           onChange={(val) => {
+            if (isDynamicQr) return;
             setErrorMsg("");
             setCustomAmount(val);
           }}
           className="mt-10"
         />
+        {isDynamicQr && (
+          <p className="mt-2 text-right text-[11.5px] font-semibold text-[#475569]">
+            Nominal otomatis dari QR Dinamis
+          </p>
+        )}
 
         {errorMsg && (
           <p role="alert" className="mt-3 text-right text-[12px] font-semibold text-[#DC2626]">
