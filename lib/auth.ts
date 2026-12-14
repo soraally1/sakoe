@@ -92,3 +92,24 @@ export function clearSession(): void {
   window.localStorage.removeItem("sakoe_username");
   window.localStorage.removeItem("sakoe_role");
 }
+
+export async function refreshCurrentUser(): Promise<SessionUser | null> {
+  const token = getToken();
+  if (!token) return null;
+  try {
+    const res = await apiFetch<{ user: SessionUser }>("/api/auth/me", {
+      method: "GET",
+      token,
+    });
+    if (res?.user) {
+      window.localStorage.setItem(USER_KEY, JSON.stringify(res.user));
+      window.localStorage.setItem("sakoe_username", res.user.username);
+      syncBalance(res.user.balance);
+      window.dispatchEvent(new Event("storage"));
+      return res.user;
+    }
+  } catch {
+    // Ignore transient network errors
+  }
+  return null;
+}

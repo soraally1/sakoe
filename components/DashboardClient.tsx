@@ -9,7 +9,7 @@ import cekRiwayatImg from "@/image/CekRiwayat.webp";
 import splitBillImg from "@/image/splitbill.webp";
 import uangSakoeImg from "@/image/UangSakoe.webp";
 import { SakoeLogo } from "@/components/SakoeLogo";
-import { getSessionUser, getToken } from "@/lib/auth";
+import { getSessionUser, getToken, refreshCurrentUser } from "@/lib/auth";
 import { formatRupiahDot } from "@/lib/format";
 import { syncBalance, usePaymentState } from "@/lib/paymentStore";
 import {
@@ -97,15 +97,29 @@ export function DashboardClient() {
   useEffect(() => {
     if (!token || token === AUTH_LOADING) return;
     let cancelled = false;
-    fetchPendingSplitInvites()
-      .then((list) => {
-        if (!cancelled) setInvites(list);
-      })
-      .catch(() => {
-        // Ignore transient network errors
-      });
+
+    const syncNow = () => {
+      if (document.visibilityState === "hidden") return;
+      void refreshCurrentUser();
+      fetchPendingSplitInvites()
+        .then((list) => {
+          if (!cancelled) setInvites(list);
+        })
+        .catch(() => {
+          // Ignore transient network errors
+        });
+    };
+
+    syncNow();
+    const timer = setInterval(syncNow, 5000);
+    window.addEventListener("focus", syncNow);
+    document.addEventListener("visibilitychange", syncNow);
+
     return () => {
       cancelled = true;
+      clearInterval(timer);
+      window.removeEventListener("focus", syncNow);
+      document.removeEventListener("visibilitychange", syncNow);
     };
   }, [token]);
 

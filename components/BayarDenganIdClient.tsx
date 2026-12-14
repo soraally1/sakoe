@@ -33,6 +33,8 @@ export function BayarDenganIdClient() {
   const [submitting, setSubmitting] = useState(false);
   const [errorMsg, setErrorMsg] = useState("");
   const requestId = useRef(0);
+  const submittingRef = useRef(false);
+  const idempotencyKeyRef = useRef<string | null>(null);
 
   const handleIdChange = async (value: string) => {
     setReceiverIdInput(value);
@@ -67,7 +69,7 @@ export function BayarDenganIdClient() {
 
   const handlePay = async (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
-    if (submitting) return;
+    if (submittingRef.current || submitting) return;
     setErrorMsg("");
 
     if (amount <= 0) {
@@ -81,11 +83,16 @@ export function BayarDenganIdClient() {
         setErrorMsg("Masukkan ID, username, atau email penerima.");
         return;
       }
+      submittingRef.current = true;
       setSubmitting(true);
+      if (!idempotencyKeyRef.current) {
+        idempotencyKeyRef.current = crypto.randomUUID();
+      }
       try {
         const res = await createDirectPayment({
           receiver: rawReceiver,
           amount,
+          idempotencyKey: idempotencyKeyRef.current,
         });
         recordPayment({
           amount: res.payment.amount,
@@ -94,15 +101,17 @@ export function BayarDenganIdClient() {
           label: "Pembayaran",
           overrideBalance: res.sender_balance,
         });
+        idempotencyKeyRef.current = null;
         router.push("/bayar/berhasil");
         return;
       } catch (err) {
+        idempotencyKeyRef.current = null;
+        submittingRef.current = false;
+        setSubmitting(false);
         setErrorMsg(
           err instanceof Error ? err.message : "Pembayaran gagal diproses."
         );
         return;
-      } finally {
-        setSubmitting(false);
       }
     }
 
