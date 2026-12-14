@@ -1,7 +1,7 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { BackButton } from "@/components/BackButton";
 import { NominalInput } from "@/components/NominalInput";
 import { ReceiverBadge } from "@/components/ReceiverBadge";
@@ -21,6 +21,8 @@ export function BayarNominalClient() {
   const [customAmount, setCustomAmount] = useState<number | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const [errorMsg, setErrorMsg] = useState("");
+  const submittingRef = useRef(false);
+  const idempotencyKeyRef = useRef<string | null>(null);
 
   useEffect(() => {
     if (!receiver.qrToken || receiver.fixedAmount || !getAuthToken()) return;
@@ -53,7 +55,7 @@ export function BayarNominalClient() {
 
   const handleSubmit = async (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
-    if (submitting) return;
+    if (submittingRef.current || submitting) return;
     setErrorMsg("");
 
     if (amount <= 0) {
@@ -62,11 +64,15 @@ export function BayarNominalClient() {
     }
 
     if (receiver.qrToken && getAuthToken()) {
+      submittingRef.current = true;
       setSubmitting(true);
+      if (!idempotencyKeyRef.current) {
+        idempotencyKeyRef.current = crypto.randomUUID();
+      }
       try {
         const res = await payWithQrToken(receiver.qrToken, {
           amount,
-          idempotencyKey: crypto.randomUUID(),
+          idempotencyKey: idempotencyKeyRef.current,
         });
         recordPayment({
           amount: res.payment.amount,
@@ -75,15 +81,17 @@ export function BayarNominalClient() {
           label: "Pembayaran QR",
           overrideBalance: res.sender_balance,
         });
+        idempotencyKeyRef.current = null;
         router.push("/bayar/berhasil");
         return;
       } catch (err) {
+        idempotencyKeyRef.current = null;
+        submittingRef.current = false;
+        setSubmitting(false);
         setErrorMsg(
           err instanceof Error ? err.message : "Pembayaran QR gagal."
         );
         return;
-      } finally {
-        setSubmitting(false);
       }
     }
 

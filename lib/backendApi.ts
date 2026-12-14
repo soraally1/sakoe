@@ -118,6 +118,7 @@ export async function createDirectPayment(input: {
   receiver: string;
   amount: number;
   note?: string;
+  idempotencyKey?: string;
 }): Promise<{ payment: BackendPayment; sender_balance: number }> {
   const token = getAuthToken();
   if (!token) {
@@ -129,6 +130,9 @@ export async function createDirectPayment(input: {
     amount: input.amount,
     note: input.note ?? "",
   };
+  if (input.idempotencyKey) {
+    body.idempotency_key = input.idempotencyKey;
+  }
 
   if (ID_OR_NUMBER_REGEX.test(trimmed)) {
     body.receiver_id = trimmed;
